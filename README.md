@@ -25,6 +25,12 @@ node scripts/arduino.mjs doctor
 
 Öffne den Ordner in VS Code und installiere die empfohlene Erweiterung **Arduino Community Edition**. Falls „VS Arduino“ (HiTECH) installiert ist, deinstalliere es, sonst kollidieren die Tastenkürzel.
 
+Beim ersten Öffnen zweimal zustimmen:
+1. **„Ja, ich vertraue den Autoren“**, sonst bleibt die Erweiterung ausgeschaltet.
+2. **„Automatische Aufgaben zulassen“**. Eine kleine Aufgabe trägt dann bei jedem Öffnen den erkannten Port (COM5, /dev/ttyACM0 …) in die Statusleiste ein. Ohne Zustimmung gilt `node scripts/arduino.mjs sync` oder ein Klick auf den Port unten.
+
+Board (Arduino Mega 2560) und Programmer sind schon eingestellt, `setup` legt sie in `.vscode/arduino.json` an. Öffne dafür den Ordner dieses Repos direkt (*Datei → Ordner öffnen*), nicht einen übergeordneten Ordner oder ein Multi-Root-Workspace.
+
 ## Ohne Editor (auch für KI-Agents)
 
 Die Agent-Regeln stehen in [`AGENTS.md`](AGENTS.md). Sie gelten für GitHub Copilot, Claude, Codex, Gemini und andere gleichermaßen. Copilot liest zusätzlich `.github/copilot-instructions.md` und den Skill in `.claude/skills/`. In VS Code gibt es außerdem Aufgaben unter *Terminal → Aufgabe ausführen* (Umgebung prüfen, alles kompilieren, Sketch hochladen).

@@ -11,6 +11,7 @@ Alles läuft über ein Node-Skript ohne Zusatzpakete. Keine Arduino IDE, kein Pl
 | Umgebung prüfen | `node scripts/arduino.mjs doctor` |
 | Umgebung herstellen | `node scripts/arduino.mjs setup` |
 | Board und Port erkennen | `node scripts/arduino.mjs ports` |
+| Port/Board für VS Code eintragen | `node scripts/arduino.mjs sync` |
 | Kompilieren | `node scripts/arduino.mjs compile <Sketch>` oder `compile all` |
 | Hochladen (Port automatisch) | `node scripts/arduino.mjs upload <Sketch>` |
 | Serielle Ausgabe | `node scripts/arduino.mjs monitor` (115200 Baud, blockiert, nur kurz nutzen) |

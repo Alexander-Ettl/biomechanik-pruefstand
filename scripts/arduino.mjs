@@ -7,6 +7,7 @@
 //   node scripts/arduino.mjs ports                 angeschlossene Boards anzeigen
 //   node scripts/arduino.mjs compile <Sketch|all>  kompilieren
 //   node scripts/arduino.mjs upload <Sketch>       kompilieren und hochladen (Port wird erkannt)
+//   node scripts/arduino.mjs sync                  Port und Board für die VS-Code-Erweiterung eintragen
 //   node scripts/arduino.mjs monitor [Baud]        serielle Ausgabe lesen (Standard 115200)
 //
 // Optional: --port COM5 oder --port /dev/ttyACM0, wenn mehrere Boards hängen.
@@ -88,22 +89,34 @@ async function setup() {
   for (const lib of deps.libs) {
     if (run(['lib', 'install', lib]).status !== 0) die(`Bibliothek ${lib} nicht installiert.`);
   }
-  writeEditorConfig();
+  syncEditorConfig();
   console.log('\nFertig. Prüfen mit: node scripts/arduino.mjs doctor');
 }
 
-// VS-Code-Erweiterung "Arduino Community Edition" braucht .vscode/arduino.json (pro Rechner, nicht im Repo).
-function writeEditorConfig() {
+// VS-Code-Erweiterung "Arduino Community Edition" liest .vscode/arduino.json (pro Rechner, nicht im Repo).
+// Board, Programmer und Sketch werden nur ergänzt, wenn sie fehlen. Der Port wird bei jedem Aufruf
+// auf den erkannten Mega gesetzt (COM5 bei Luca, /dev/ttyACM0 bei Alexander) und die Erweiterung zeigt ihn sofort an.
+function syncEditorConfig({ quiet = false } = {}) {
   const file = join(root, '.vscode', 'arduino.json');
-  if (existsSync(file)) return;
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify({
-    board: 'arduino:avr:mega',
-    configuration: 'cpu=atmega2560',
-    sketch: 'firmware/LoadCellTest/LoadCellTest.ino',
-    output: '.build',
-  }, null, 2) + '\n');
-  console.log('.vscode/arduino.json für die VS-Code-Erweiterung angelegt.');
+  let cfg = {};
+  if (existsSync(file)) {
+    try { cfg = JSON.parse(readFileSync(file, 'utf8')); } catch { cfg = {}; }
+  }
+  const before = JSON.stringify(cfg);
+  cfg.board ??= 'arduino:avr:mega';
+  cfg.configuration ??= 'cpu=atmega2560';
+  cfg.programmer ??= 'avrispmkii'; // wird nur für "Upload Using Programmer" gebraucht, die Statusleiste braucht einen Wert
+  cfg.sketch ??= 'firmware/LoadCellTest/LoadCellTest.ino';
+  cfg.output ??= '.build';
+  if (existsSync(cliPath)) {
+    const { mega } = detect();
+    if (mega.length === 1) cfg.port = mega[0].port.address;
+  }
+  if (JSON.stringify(cfg) !== before) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(cfg, null, 2) + '\n');
+    if (!quiet) console.log(`.vscode/arduino.json aktualisiert (Board ${cfg.board}, Port ${cfg.port ?? 'noch keiner'}).`);
+  }
 }
 
 function detect(portArg) {
@@ -212,6 +225,7 @@ switch (cmd) {
   case 'ports': ports(portArg); break;
   case 'compile': rest[0] ? compile(rest[0]) : die('Sketch-Name angeben, z. B. LoadCellTest, oder "all".'); break;
   case 'upload': rest[0] ? upload(rest[0], portArg) : die('Sketch-Name angeben, z. B. LoadCellTest.'); break;
+  case 'sync': needCli(); syncEditorConfig({ quiet: true }); break;
   case 'monitor': monitor(rest[0] ?? '115200', portArg); break;
   default:
     console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('//')).map((l) => l.slice(3)).join('\n'));
