@@ -310,7 +310,7 @@ switch (cmd) {
   case 'compile': rest[0] ? compile(rest[0]) : die('Sketch-Name angeben, z. B. LoadCellTest, oder "all".'); break;
   case 'upload': rest[0] ? upload(rest[0], portArg) : die('Sketch-Name angeben, z. B. LoadCellTest.'); break;
   case 'selftest': await selftest(portArg, rest.includes('--confirm')); break;
-  case 'sync': needCli(); syncEditorConfig({ quiet: true }); break;
+  case 'sync': if (existsSync(cliPath)) syncEditorConfig({ quiet: true }); break; // vor setup: nichts zu tun, kein Fehler
   case 'monitor': monitor(rest[0] ?? '115200', portArg); break;
   default:
     console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('//')).map((l) => l.slice(3)).join('\n'));
