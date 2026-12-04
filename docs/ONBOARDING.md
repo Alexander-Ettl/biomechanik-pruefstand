@@ -11,6 +11,20 @@ Diese Datei ist die Schritt-für-Schritt-Anleitung für den KI-Agent (Copilot, C
 - Keine Gewalt gegen die Sperre: Kein Bearbeiten von `scripts/arduino.mjs`, kein Löschen von `.tools/selftest.json`, kein Hochladen am Skript vorbei.
 - Antworte auf Deutsch, kurz, ohne Fachjargon.
 
+## Schritt 0: Repository holen (nur wenn du noch nicht im Ordner arbeitest)
+
+Kommt der Nutzer ohne Repo (nur mit dem Link), zuerst klonen. Zielordner: `C:\Dev\biomechanik-pruefstand` (Windows) bzw. `~/dev/biomechanik-pruefstand` (Linux), nie in OneDrive oder Nextcloud.
+
+```
+git clone https://github.com/Alexander-Ettl/biomechanik-pruefstand.git C:\Dev\biomechanik-pruefstand
+```
+
+- Git öffnet dabei ein **Browserfenster für die GitHub-Anmeldung**. Dem Nutzer sagen: mit dem eigenen GitHub-Account anmelden und bestätigen, dann auf den Befehl warten.
+- Meldet Git „Repository not found“, ist die **Einladung noch nicht angenommen**. Der Nutzer soll sie in der GitHub-E-Mail oder auf https://github.com/Alexander-Ettl/biomechanik-pruefstand annehmen und es erneut versuchen.
+- Existiert der Ordner schon, nicht neu klonen: `git -C <Ordner> pull`.
+
+Danach in diesem Ordner weiterarbeiten (`cd` bzw. `git -C`), `AGENTS.md` lesen und mit Schritt 1 weitermachen. Läuft der Chat in einem anderen VS-Code-Fenster als dem Projektordner, ist das in Ordnung: Der Chat bleibt bestehen, der Projektordner wird in Schritt 3 in einem eigenen Fenster geöffnet.
+
 ## Schritt 1: Voraussetzungen prüfen
 
 ```
@@ -23,10 +37,16 @@ Fehlt etwas, nach Rückfrage installieren:
 
 | System | Befehl |
 | --- | --- |
-| Windows | `winget install --id Git.Git -e` · `winget install --id OpenJS.NodeJS.LTS -e` · `winget install --id Microsoft.VisualStudioCode -e` |
+| Windows | `winget install --id Git.Git -e` · `winget install --id OpenJS.NodeJS.LTS -e` · `winget install --id Microsoft.VisualStudioCode -e` (jeweils mit `--accept-source-agreements --accept-package-agreements`) |
 | Linux | Paketmanager der Distribution (`git`), Node.js über nvm oder Paketmanager, VS Code von code.visualstudio.com |
 
-Nach der Installation von Node.js oder VS Code ein **neues Terminal** öffnen (PATH). Das Repo gehört nach `C:\Dev` (Windows) bzw. `~/dev` (Linux), nie in OneDrive oder Nextcloud.
+Nach der Installation von Git oder Node.js kennt das laufende Terminal sie noch nicht. Unter Windows den PATH in der aktuellen PowerShell neu laden, statt VS Code neu zu starten:
+
+```
+$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
+```
+
+Hilft das nicht, den Nutzer bitten, VS Code zu schließen und neu zu öffnen. In PowerShell Befehle mit `;` statt `&&` verketten. Winget-Installationen immer mit `--accept-source-agreements --accept-package-agreements` aufrufen. Das Repo gehört nach `C:\Dev` (Windows) bzw. `~/dev` (Linux), nie in OneDrive oder Nextcloud.
 
 ## Schritt 2: Umgebung herstellen
 

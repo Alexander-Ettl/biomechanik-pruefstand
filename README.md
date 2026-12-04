@@ -4,24 +4,11 @@ Firmware und Werkzeug für den Prüfstand (Arduino Mega 2560, HX711-Wägezelle, 
 
 ## Schnellstart für neue Teammitglieder
 
-1. [Git](https://git-scm.com), [Node.js](https://nodejs.org) (ab Version 18) und [VS Code](https://code.visualstudio.com) installieren. Die Arduino-App brauchst du nicht.
-2. Terminal öffnen, Repo klonen (GitHub fragt einmal nach dem Login) und in VS Code öffnen:
+1. Einladung zum Repo per E-Mail annehmen (Du brauchst einen GitHub-Account).
+2. [VS Code](https://code.visualstudio.com) öffnen, Arduino Mega per USB anstecken, den Chat öffnen (Strg+Alt+I), Modus **Agent** wählen und den Text aus [docs/START-PROMPT.md](docs/START-PROMPT.md) einfügen.
+3. Der Agent installiert Git und Node.js, klont dieses Repo (dabei meldest du dich im Browser bei GitHub an), richtet VS Code ein, verbindet den Arduino und lädt das Testprogramm hoch. Dann sagt er dir, was du an den LEDs prüfen sollst.
 
-   ```
-   git clone https://github.com/Alexander-Ettl/biomechanik-pruefstand.git C:\Dev\biomechanik-pruefstand
-   code C:\Dev\biomechanik-pruefstand
-   ```
-
-   Unter Linux: `~/dev/biomechanik-pruefstand`.
-3. Arduino Mega per USB anstecken, den Chat öffnen (Strg+Alt+I, Modus **Agent**) und diesen Text einfügen:
-
-   ```
-   Richte meinen Rechner für den Prüfstand ein. Folge Schritt für Schritt docs/ONBOARDING.md:
-   Umgebung installieren, VS Code einrichten, Arduino verbinden, das Testprogramm Blink
-   hochladen und mit mir den Selbsttest durchgehen. Frag mich, wenn ich etwas tun muss.
-   ```
-
-Der Agent installiert alles, verbindet den Arduino, richtet VS Code ein und lädt das Testprogramm hoch. Danach sagt er dir, was du an den LEDs prüfen sollst. **Erst wenn du den Selbsttest bestanden hast, sind die übrigen Sketches freigeschaltet.** Ohne Agent geht es von Hand mit [docs/ONBOARDING.md](docs/ONBOARDING.md).
+**Erst wenn du den Selbsttest bestanden hast, sind die übrigen Sketches freigeschaltet.** Ohne Agent geht es von Hand mit [docs/ONBOARDING.md](docs/ONBOARDING.md).
 
 ## Einmalig einrichten
 
