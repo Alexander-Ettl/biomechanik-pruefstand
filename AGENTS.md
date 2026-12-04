@@ -48,4 +48,4 @@ Auf jedem neuen Rechner gilt `docs/ONBOARDING.md`: setup, VS Code, Arduino verbi
 - Repo in `C:\Dev` bzw. `~/dev` halten, nie in OneDrive oder Nextcloud. Keine Abhängigkeitsordner dorthin.
 - Nicht committen: `.tools/`, `.build/`, `.vscode/arduino.json`, Zugangsdaten.
 - Git-Identität: eigener persönlicher Account. Vor dem ersten Commit `git config user.name` und `user.email` prüfen.
-- Kleine Änderungen direkt auf `main`, größere über Branch und Pull Request.
+- Kleine Änderungen direkt auf `main`, größere über Branch und Pull Request. Vor der Arbeit `git pull`, danach committen und `git push`. Einsteigerhilfe: `docs/GIT-FUER-EINSTEIGER.md`. Hilf dem Nutzer beim Pushen und bei Konflikten, rate nie bei Konflikten und erzwinge nichts (`--force` nur nach ausdrücklicher Zustimmung).

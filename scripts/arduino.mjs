@@ -208,6 +208,14 @@ function doctor(portArg) {
   const deps = readDeps();
   const ok = (c, msg) => console.log(`${c ? 'OK     ' : 'FEHLT  '} ${msg}`);
   ok(Number(process.versions.node.split('.')[0]) >= 18, `Node ${process.versions.node}`);
+  const has = (cmd, args) => { try { return spawnSync(cmd, args, { stdio: 'ignore' }).status === 0; } catch { return false; } };
+  const out = (cmd, args) => { try { return spawnSync(cmd, args, { encoding: 'utf8' }).stdout.trim(); } catch { return ''; } };
+  ok(has('git', ['--version']), 'git');
+  ok(has('gh', ['--version']), 'GitHub CLI (gh)');
+  ok(has('gh', ['auth', 'status']), 'bei GitHub angemeldet (gh auth login)');
+  const gitName = out('git', ['config', 'user.name']);
+  const gitMail = out('git', ['config', 'user.email']);
+  ok(Boolean(gitName && gitMail), `Git-Identität${gitName ? `: ${gitName} <${gitMail}>` : ' fehlt (git config --global user.name / user.email)'}`);
   const hasCli = existsSync(cliPath);
   ok(hasCli, `arduino-cli ${deps.cli}`);
   if (!hasCli) return console.log('\n-> node scripts/arduino.mjs setup');

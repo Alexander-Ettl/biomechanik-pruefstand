@@ -11,24 +11,48 @@ Diese Datei ist die Schritt-für-Schritt-Anleitung für den KI-Agent (Copilot, C
 - Keine Gewalt gegen die Sperre: Kein Bearbeiten von `scripts/arduino.mjs`, kein Löschen von `.tools/selftest.json`, kein Hochladen am Skript vorbei.
 - Antworte auf Deutsch, kurz, ohne Fachjargon.
 
-## Schritt 0: Repository holen (nur wenn du noch nicht im Ordner arbeitest)
+## Schritt 0: Git, GitHub-Anmeldung und Repository
 
-Kommt der Nutzer ohne Repo (nur mit dem Link), zuerst klonen. Zielordner: `C:\Dev\biomechanik-pruefstand` (Windows) bzw. `~/dev/biomechanik-pruefstand` (Linux), nie in OneDrive oder Nextcloud.
+Dieser Schritt klappt auf einem Rechner ohne alles. Er gilt auch, wenn der Nutzer nur den Link kennt und das Repo noch nicht lokal hat.
+
+**Git und GitHub CLI installieren** (jeweils zuerst prüfen: `git --version`, `gh --version`; fehlt etwas, nach Rückfrage installieren):
+
+| System | Befehl |
+| --- | --- |
+| Windows | `winget install --id Git.Git -e --accept-source-agreements --accept-package-agreements` und `winget install --id GitHub.cli -e --accept-source-agreements --accept-package-agreements` |
+| Linux | `sudo apt install git gh` (Debian/Ubuntu) bzw. Paketmanager der Distribution, `gh` siehe https://cli.github.com |
+
+Danach kennt das laufende Terminal die neuen Programme noch nicht. Unter Windows den PATH in der aktuellen PowerShell neu laden:
 
 ```
-git clone https://github.com/Alexander-Ettl/biomechanik-pruefstand.git C:\Dev\biomechanik-pruefstand
+$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
 ```
 
-- Git öffnet dabei ein **Browserfenster für die GitHub-Anmeldung**. Dem Nutzer sagen: mit dem eigenen GitHub-Account anmelden und bestätigen, dann auf den Befehl warten.
-- Meldet Git „Repository not found“, ist die **Einladung noch nicht angenommen**. Der Nutzer soll sie in der GitHub-E-Mail oder auf https://github.com/Alexander-Ettl/biomechanik-pruefstand annehmen und es erneut versuchen.
-- Existiert der Ordner schon, nicht neu klonen: `git -C <Ordner> pull`.
+Hilft das nicht, den Nutzer bitten, VS Code zu schließen und neu zu öffnen. In PowerShell Befehle mit `;` statt `&&` verketten.
+
+**Bei GitHub anmelden:**
+
+```
+gh auth login --web --git-protocol https
+gh auth setup-git
+```
+
+`gh` zeigt einen Code und öffnet den Browser. Dem Nutzer sagen: Code eingeben, mit dem **eigenen** GitHub-Account anmelden und bestätigen, dann auf den Befehl warten. Mit `gh auth status` prüfen. So kann er später auch selbst pushen.
+
+**Repository holen.** Zielordner `C:\Dev\biomechanik-pruefstand` (Windows) bzw. `~/dev/biomechanik-pruefstand` (Linux), nie in OneDrive oder Nextcloud:
+
+```
+gh repo clone Alexander-Ettl/biomechanik-pruefstand C:\Dev\biomechanik-pruefstand
+```
+
+- „Could not resolve to a Repository“ oder „not found“: Die **Einladung ist noch nicht angenommen**. Der Nutzer soll sie in der GitHub-E-Mail oder auf https://github.com/Alexander-Ettl/biomechanik-pruefstand annehmen und es erneut versuchen.
+- Existiert der Ordner schon, nicht neu klonen, sondern `git -C <Ordner> pull`.
 
 Danach in diesem Ordner weiterarbeiten (`cd` bzw. `git -C`), `AGENTS.md` lesen und mit Schritt 1 weitermachen. Läuft der Chat in einem anderen VS-Code-Fenster als dem Projektordner, ist das in Ordnung: Der Chat bleibt bestehen, der Projektordner wird in Schritt 3 in einem eigenen Fenster geöffnet.
 
-## Schritt 1: Voraussetzungen prüfen
+## Schritt 1: Node.js, VS Code und Git-Identität
 
 ```
-git --version
 node --version      # mindestens 18
 code --version
 ```
@@ -37,16 +61,27 @@ Fehlt etwas, nach Rückfrage installieren:
 
 | System | Befehl |
 | --- | --- |
-| Windows | `winget install --id Git.Git -e` · `winget install --id OpenJS.NodeJS.LTS -e` · `winget install --id Microsoft.VisualStudioCode -e` (jeweils mit `--accept-source-agreements --accept-package-agreements`) |
-| Linux | Paketmanager der Distribution (`git`), Node.js über nvm oder Paketmanager, VS Code von code.visualstudio.com |
+| Windows | `winget install --id OpenJS.NodeJS.LTS -e --accept-source-agreements --accept-package-agreements` und `winget install --id Microsoft.VisualStudioCode -e --accept-source-agreements --accept-package-agreements` |
+| Linux | Node.js über nvm oder Paketmanager, VS Code von code.visualstudio.com |
 
-Nach der Installation von Git oder Node.js kennt das laufende Terminal sie noch nicht. Unter Windows den PATH in der aktuellen PowerShell neu laden, statt VS Code neu zu starten:
+Danach wieder den PATH neu laden (siehe Schritt 0).
+
+**Git-Identität setzen**, damit Änderungen unter dem Namen des Nutzers laufen. Nie die Identität eines anderen verwenden. Prüfen: `git config --global user.name` und `user.email`. Fehlen sie:
 
 ```
-$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
+gh api user --jq '.name, .login, "\(.id)+\(.login)@users.noreply.github.com"'
 ```
 
-Hilft das nicht, den Nutzer bitten, VS Code zu schließen und neu zu öffnen. In PowerShell Befehle mit `;` statt `&&` verketten. Winget-Installationen immer mit `--accept-source-agreements --accept-package-agreements` aufrufen. Das Repo gehört nach `C:\Dev` (Windows) bzw. `~/dev` (Linux), nie in OneDrive oder Nextcloud.
+Den Namen und die GitHub-E-Mail aus der Ausgabe dem Nutzer zeigen und fragen, ob das passt (ist `name` leer, nach dem Namen fragen). Nach seinem Ja:
+
+```
+git config --global user.name "<Name>"
+git config --global user.email "<ID+login@users.noreply.github.com>"
+```
+
+Die noreply-Adresse hält die private E-Mail aus den Commits heraus.
+
+Das Repo gehört nach `C:\Dev` bzw. `~/dev`, nie in OneDrive oder Nextcloud.
 
 ## Schritt 2: Umgebung herstellen
 
@@ -122,6 +157,7 @@ Bei einem **Nein** nicht bestätigen. Stattdessen in die Fehlersuche unten gehen
 `node scripts/arduino.mjs doctor` zeigt jetzt „Selbsttest bestanden“. Ab jetzt lassen sich die übrigen Sketches hochladen. Dem Nutzer sagen:
 
 - Als Nächstes lesen: `docs/Aufbau-und-Tests.md` und `docs/Bench-Guide.html`.
+- Änderungen selbst hochladen: `docs/GIT-FUER-EINSTEIGER.md` zeigen (pull, commit, push).
 - Der Reihe nach: `LoadCellTest` (nur lesen), dann `LoadCellCalibration`. Motor-Sketches erst mit Aufsicht und freiem Weg, der Prüfstand hat keine Endschalter.
 
 ## Fehlersuche

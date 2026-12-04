@@ -6,9 +6,9 @@ Firmware und Werkzeug für den Prüfstand (Arduino Mega 2560, HX711-Wägezelle, 
 
 1. Einladung zum Repo per E-Mail annehmen (Du brauchst einen GitHub-Account).
 2. [VS Code](https://code.visualstudio.com) öffnen, Arduino Mega per USB anstecken, den Chat öffnen (Strg+Alt+I), Modus **Agent** wählen und den Text aus [docs/START-PROMPT.md](docs/START-PROMPT.md) einfügen.
-3. Der Agent installiert Git und Node.js, klont dieses Repo (dabei meldest du dich im Browser bei GitHub an), richtet VS Code ein, verbindet den Arduino und lädt das Testprogramm hoch. Dann sagt er dir, was du an den LEDs prüfen sollst.
+3. Der Agent installiert Git, die GitHub CLI und Node.js, meldet dich bei GitHub an (im Browser), klont dieses Repo, richtet VS Code ein, verbindet den Arduino und lädt das Testprogramm hoch. Dann sagt er dir, was du an den LEDs prüfen sollst.
 
-**Erst wenn du den Selbsttest bestanden hast, sind die übrigen Sketches freigeschaltet.** Ohne Agent geht es von Hand mit [docs/ONBOARDING.md](docs/ONBOARDING.md).
+**Erst wenn du den Selbsttest bestanden hast, sind die übrigen Sketches freigeschaltet.** Ohne Agent geht es von Hand mit [docs/ONBOARDING.md](docs/ONBOARDING.md). Änderungen holen und hochladen: [docs/GIT-FUER-EINSTEIGER.md](docs/GIT-FUER-EINSTEIGER.md).
 
 ## Einmalig einrichten
 
