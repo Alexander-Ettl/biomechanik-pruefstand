@@ -1,0 +1,218 @@
+#!/usr/bin/env node
+// Prüfstand-Werkzeug: gleiche Umgebung auf Windows und Linux, ohne Arduino IDE.
+// Nur Node.js (>= 18) nötig, keine npm-Pakete.
+//
+//   node scripts/arduino.mjs setup                 CLI, Board-Paket und Bibliotheken installieren
+//   node scripts/arduino.mjs doctor                Umgebung und Arduino-Verbindung prüfen
+//   node scripts/arduino.mjs ports                 angeschlossene Boards anzeigen
+//   node scripts/arduino.mjs compile <Sketch|all>  kompilieren
+//   node scripts/arduino.mjs upload <Sketch>       kompilieren und hochladen (Port wird erkannt)
+//   node scripts/arduino.mjs monitor [Baud]        serielle Ausgabe lesen (Standard 115200)
+//
+// Optional: --port COM5 oder --port /dev/ttyACM0, wenn mehrere Boards hängen.
+
+import { spawnSync } from 'node:child_process';
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
+import { homedir, platform, arch } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const isWin = platform() === 'win32';
+const toolDir = join(root, '.tools');
+const cliPath = join(toolDir, isWin ? 'arduino-cli.exe' : 'arduino-cli');
+const BOARD = 'arduino:avr:mega:cpu=atmega2560';
+
+// --- Versionen kommen aus arduino-deps.txt (eine Stelle für alle Rechner) ---
+function readDeps() {
+  const deps = { cli: '', cores: [], libs: [] };
+  for (const raw of readFileSync(join(root, 'arduino-deps.txt'), 'utf8').split(/\r?\n/)) {
+    const line = raw.replace(/#.*/, '').trim();
+    if (!line) continue;
+    const [kind, ...rest] = line.split(/\s+/);
+    const value = rest.join(' ');
+    if (kind === 'cli') deps.cli = value;
+    else if (kind === 'core') deps.cores.push(value);
+    else if (kind === 'lib') deps.libs.push(value);
+  }
+  return deps;
+}
+
+function run(args, { quiet = false } = {}) {
+  const r = spawnSync(cliPath, ['--no-color', ...args], { cwd: root, encoding: 'utf8', stdio: quiet ? 'pipe' : ['inherit', 'inherit', 'inherit'] });
+  if (r.error) throw r.error;
+  return r;
+}
+
+function needCli() {
+  if (!existsSync(cliPath)) die('arduino-cli fehlt. Zuerst ausführen: node scripts/arduino.mjs setup');
+}
+
+function die(msg) {
+  console.error(`\nFehler: ${msg}`);
+  process.exit(1);
+}
+
+async function installCli(version) {
+  const os = { win32: 'Windows', linux: 'Linux', darwin: 'macOS' }[platform()];
+  const cpu = { x64: '64bit', arm64: 'ARM64' }[arch()];
+  if (!os || !cpu) die(`Plattform ${platform()}/${arch()} wird nicht unterstützt.`);
+  const file = `arduino-cli_${version}_${os}_${cpu}.${isWin ? 'zip' : 'tar.gz'}`;
+  const url = `https://github.com/arduino/arduino-cli/releases/download/v${version}/${file}`;
+  mkdirSync(toolDir, { recursive: true });
+  console.log(`Lade arduino-cli ${version} ...`);
+  const res = await fetch(url);
+  if (!res.ok) die(`Download fehlgeschlagen (${res.status}): ${url}`);
+  const archive = join(toolDir, file);
+  writeFileSync(archive, Buffer.from(await res.arrayBuffer()));
+  // tar liegt auf Windows 10/11 und Linux bereits vor und entpackt beide Formate.
+  const t = spawnSync('tar', ['-xf', archive, '-C', toolDir, isWin ? 'arduino-cli.exe' : 'arduino-cli'], { stdio: 'inherit' });
+  rmSync(archive, { force: true });
+  if (t.status !== 0) die('Entpacken fehlgeschlagen.');
+}
+
+async function setup() {
+  const deps = readDeps();
+  const have = existsSync(cliPath) && run(['version', '--format', 'json'], { quiet: true }).stdout?.includes(`"VersionString": "${deps.cli}"`);
+  if (!have) await installCli(deps.cli);
+  if (isWin) {
+    // Bibliotheken nicht in Dokumente/OneDrive ablegen.
+    const user = 'C:\\Dev\\arduino-user';
+    mkdirSync(user, { recursive: true });
+    run(['config', 'set', 'directories.user', user]);
+  }
+  run(['core', 'update-index']);
+  for (const core of deps.cores) {
+    if (run(['core', 'install', core]).status !== 0) die(`Board-Paket ${core} nicht installiert.`);
+  }
+  for (const lib of deps.libs) {
+    if (run(['lib', 'install', lib]).status !== 0) die(`Bibliothek ${lib} nicht installiert.`);
+  }
+  writeEditorConfig();
+  console.log('\nFertig. Prüfen mit: node scripts/arduino.mjs doctor');
+}
+
+// VS-Code-Erweiterung "Arduino Community Edition" braucht .vscode/arduino.json (pro Rechner, nicht im Repo).
+function writeEditorConfig() {
+  const file = join(root, '.vscode', 'arduino.json');
+  if (existsSync(file)) return;
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({
+    board: 'arduino:avr:mega',
+    configuration: 'cpu=atmega2560',
+    sketch: 'firmware/LoadCellTest/LoadCellTest.ino',
+    output: '.build',
+  }, null, 2) + '\n');
+  console.log('.vscode/arduino.json für die VS-Code-Erweiterung angelegt.');
+}
+
+function detect(portArg) {
+  const r = run(['board', 'list', '--format', 'json'], { quiet: true });
+  if (r.status !== 0) die(`board list fehlgeschlagen: ${r.stderr}`);
+  const list = JSON.parse(r.stdout).detected_ports ?? [];
+  const serial = list.filter((p) => p.port.protocol === 'serial');
+  const mega = serial.filter((p) => p.matching_boards?.some((b) => b.fqbn?.startsWith('arduino:avr:mega')));
+  return { serial, mega, chosen: portArg ? serial.find((p) => p.port.address === portArg) : mega.length === 1 ? mega[0] : undefined };
+}
+
+function ports(portArg) {
+  needCli();
+  const { serial, mega, chosen } = detect(portArg);
+  if (!serial.length) die('Kein serieller Port gefunden. USB-Kabel prüfen (Datenkabel, nicht nur Ladekabel).');
+  for (const p of serial) {
+    const board = p.matching_boards?.[0]?.name ?? 'unbekanntes Gerät';
+    console.log(`${p.port.address}\t${board}`);
+  }
+  if (chosen) {
+    const name = chosen.matching_boards?.[0]?.name ?? 'Gerät';
+    console.log(`\nArduino erkannt: ${name} an ${chosen.port.address}`);
+  } else if (mega.length > 1) {
+    die('Mehrere Arduino Mega gefunden. Mit --port angeben.');
+  } else {
+    console.log('\nKein Arduino Mega erkannt.');
+  }
+  return chosen;
+}
+
+function sketchDir(name) {
+  const dir = join(root, 'firmware', name);
+  if (!existsSync(join(dir, `${name}.ino`))) {
+    const known = readdirSync(join(root, 'firmware')).join(', ');
+    die(`Sketch "${name}" nicht gefunden. Vorhanden: ${known}`);
+  }
+  return dir;
+}
+
+function compile(name) {
+  needCli();
+  const names = name === 'all' ? readdirSync(join(root, 'firmware')) : [name];
+  for (const n of names) {
+    console.log(`\n== Kompiliere ${n}`);
+    const r = run(['compile', '--fqbn', BOARD, '--build-path', join(root, '.build', n), sketchDir(n)]);
+    if (r.status !== 0) die(`${n} lässt sich nicht kompilieren.`);
+  }
+}
+
+function upload(name, portArg) {
+  needCli();
+  const chosen = ports(portArg);
+  if (!chosen) die('Kein eindeutiger Arduino-Port. Board anschließen oder --port angeben.');
+  const port = chosen.port.address;
+  // Ohne Rechte hängt avrdude 8 mit 100 % CPU, statt sauber abzubrechen. Deshalb vorher prüfen.
+  if (!isWin) {
+    try { accessSync(port, constants.R_OK | constants.W_OK); } catch {
+      die(`Kein Zugriff auf ${port}. Einmalig: sudo usermod -aG dialout $USER, danach ab- und anmelden.`);
+    }
+  }
+  compile(name);
+  console.log(`\n== Lade ${name} auf ${port} hoch`);
+  const r = run(['upload', '--fqbn', BOARD, '--port', port, '--input-dir', join(root, '.build', name), sketchDir(name)]);
+  if (r.status !== 0) die(`Upload fehlgeschlagen. ${isWin ? 'Serial Monitor oder Arduino IDE schließen, die den Port belegen.' : 'Zugriff auf den Port? Gruppe dialout nötig (siehe doctor).'}`);
+  console.log('\nUpload erfolgreich.');
+}
+
+function monitor(baud, portArg) {
+  needCli();
+  const chosen = ports(portArg);
+  if (!chosen) die('Kein Arduino-Port gefunden.');
+  run(['monitor', '--port', chosen.port.address, '--config', `baudrate=${baud}`]);
+}
+
+function doctor(portArg) {
+  const deps = readDeps();
+  const ok = (c, msg) => console.log(`${c ? 'OK     ' : 'FEHLT  '} ${msg}`);
+  ok(Number(process.versions.node.split('.')[0]) >= 18, `Node ${process.versions.node}`);
+  const hasCli = existsSync(cliPath);
+  ok(hasCli, `arduino-cli ${deps.cli}`);
+  if (!hasCli) return console.log('\n-> node scripts/arduino.mjs setup');
+  const cores = run(['core', 'list', '--format', 'json'], { quiet: true }).stdout;
+  for (const c of deps.cores) ok(cores.includes(`"id": "${c.split('@')[0]}"`) && cores.includes(`"installed_version": "${c.split('@')[1]}"`), `Board-Paket ${c}`);
+  const libs = run(['lib', 'list', '--format', 'json'], { quiet: true }).stdout;
+  for (const l of deps.libs) {
+    const [n, v] = l.split('@');
+    ok(libs.includes(`"name": "${n}"`) && libs.includes(`"version": "${v}"`), `Bibliothek ${l}`);
+  }
+  if (platform() === 'linux') {
+    const groups = spawnSync('id', ['-nG'], { encoding: 'utf8' }).stdout.split(/\s+/);
+    const g = groups.includes('dialout');
+    ok(g, 'Benutzer in Gruppe dialout (Zugriff auf /dev/ttyACM0)');
+    if (!g) console.log('       -> sudo usermod -aG dialout $USER   (danach ab- und anmelden)');
+  }
+  console.log('');
+  ports(portArg);
+}
+
+const [cmd, ...rest] = process.argv.slice(2);
+const pi = rest.indexOf('--port');
+const portArg = pi >= 0 ? rest.splice(pi, 2)[1] : undefined;
+
+switch (cmd) {
+  case 'setup': await setup(); break;
+  case 'doctor': doctor(portArg); break;
+  case 'ports': ports(portArg); break;
+  case 'compile': rest[0] ? compile(rest[0]) : die('Sketch-Name angeben, z. B. LoadCellTest, oder "all".'); break;
+  case 'upload': rest[0] ? upload(rest[0], portArg) : die('Sketch-Name angeben, z. B. LoadCellTest.'); break;
+  case 'monitor': monitor(rest[0] ?? '115200', portArg); break;
+  default:
+    console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('//')).map((l) => l.slice(3)).join('\n'));
+}

@@ -1,0 +1,4 @@
+{
+  "recommendations": ["vscode-arduino.vscode-arduino-community"],
+  "unwantedRecommendations": ["hitech-corporation.vs-arduino", "vsciot-vscode.vscode-arduino"]
+}

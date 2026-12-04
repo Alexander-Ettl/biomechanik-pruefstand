@@ -1,0 +1,10 @@
+.tools/
+.build/
+node_modules/
+# pro Rechner, wird von "setup" erzeugt
+.vscode/arduino.json
+.vscode/c_cpp_properties.json
+.vscode/ipch/
+*.hex
+*.elf
+*.log

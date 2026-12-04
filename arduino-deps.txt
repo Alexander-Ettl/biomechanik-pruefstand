@@ -1,0 +1,4 @@
+# Einzige Quelle für alle Versionen. Änderungen nur hier, danach: node scripts/arduino.mjs setup
+cli  1.6.0
+core arduino:avr@1.8.8
+lib  HX711@0.6.6

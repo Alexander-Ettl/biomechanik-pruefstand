@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wiring the Biomechanik rig</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #202126;
+    --muted: #535761;
+    --line: #dcdfe8;
+    --paper: #fff;
+    --canvas: #f3f4f8;
+    --diagram: #e9edf8;
+    --blue: #1554ad;
+    --warning: #733a10;
+    --warning-bg: #fff3e4;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: 96px; }
+  body { margin: 0; font: 16px/1.55 var(--sans); color: var(--ink); background: var(--canvas); -webkit-font-smoothing: antialiased; }
+  a { color: var(--blue); text-underline-offset: .22em; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; }
+  nav { position: sticky; top: 0; z-index: 1; background: rgb(247 248 252 / .9); backdrop-filter: blur(24px); border-bottom: 1px solid var(--line); }
+  nav > div { max-width: 1072px; margin: auto; padding: 12px 24px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 20px; }
+  nav strong { font-size: .95rem; }
+  nav span { display: flex; gap: 8px 20px; flex-wrap: wrap; }
+  nav a { font-size: .875rem; text-decoration: none; }
+  main { max-width: 1072px; margin: auto; padding: 40px 24px 64px; }
+  header { padding: 32px 0 28px; }
+  h1, h2, h3, p, figure { margin: 0; }
+  h1 { font-size: clamp(2.7rem, 7vw, 5.5rem); font-weight: 650; letter-spacing: -.068em; line-height: 1; }
+  header p { margin-top: 16px; font-size: clamp(1rem, 2.8vw, 1.25rem); color: var(--muted); }
+  .layout { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  section { background: var(--paper); border: 1px solid var(--line); border-radius: 24px; padding: clamp(16px, 3.1vw, 32px); box-shadow: 0 8px 28px rgb(28 37 66 / .045); }
+  h2 { font-size: clamp(1.55rem, 4vw, 2.2rem); font-weight: 650; letter-spacing: -.042em; line-height: 1.1; margin-bottom: 16px; }
+  h3 { font-size: 1rem; margin-top: 16px; }
+  h3 + p { margin-top: 4px; }
+  p + p { margin-top: 8px; }
+  ol, ul { margin: 0; padding-left: 1.25em; }
+  li + li { margin-top: 8px; }
+  li::marker { color: var(--blue); font-weight: 650; }
+  .wide { grid-column: 1 / -1; }
+  .subgrid { display: grid; gap: 16px 32px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .notice { background: var(--warning-bg); color: var(--warning); border-radius: 12px; padding: 12px 16px; margin: 0 0 16px; }
+  .note { color: var(--muted); font-size: .9rem; margin-top: 12px; }
+  .diagram { margin: 0 0 16px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--diagram); padding: 12px 14px; }
+  .diagram table { width: 100%; border-collapse: collapse; font-size: .86rem; line-height: 1.35; }
+  .diagram th, .diagram td { text-align: left; padding: 5px 4px; }
+  .diagram th { font-weight: 700; border-bottom: 1px solid #cbd3e4; }
+  .diagram td { font-family: var(--mono); }
+  .diagram td:nth-child(2) { color: var(--blue); text-align: center; }
+  .wire { display: inline-block; width: 9px; height: 9px; border: 1px solid #667085; border-radius: 50%; margin-right: 6px; background: var(--wire); }
+  .diagram figcaption { margin-top: 5px; color: var(--muted); font-size: .8rem; }
+  .reference-image { align-self: start; }
+  .reference-image a { display: block; }
+  .reference-image img { display: block; width: 100%; height: auto; border-radius: 8px; background: var(--paper); }
+  .pin-strip { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; margin: 6px 0; }
+  .pin-strip span { border-radius: 8px; background: var(--paper); padding: 5px 0; text-align: center; font: 600 .85rem var(--mono); }
+  .pin-strip .selected { background: #24477e; color: var(--paper); }
+  .rail { display: flex; align-items: stretch; gap: 4px; padding: 10px 0; }
+  .rail span { flex: 1; min-width: 0; text-align: center; font: 650 clamp(.68rem, 2.6vw, .83rem) var(--sans); padding: 8px 2px; background: var(--paper); border-radius: 8px; }
+  .rail .end { flex: .8; background: #f9e4d6; color: var(--warning); }
+  code, kbd { font-family: var(--mono); font-size: .88em; overflow-wrap: anywhere; background: var(--canvas); padding: .12em .25em; border-radius: 4px; }
+  details { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+  summary { color: var(--blue); cursor: pointer; }
+  details > p, details > ul { margin: 8px 0 0; }
+  footer { margin-top: 24px; color: var(--muted); font-size: .85rem; }
+  footer a { display: inline-block; margin: 4px 12px 0 0; }
+  @media (max-width: 700px) {
+    main { padding: 16px 16px 40px; }
+    nav > div { padding-inline: 16px; }
+    .layout, .subgrid { grid-template-columns: minmax(0, 1fr); }
+    .wide { grid-column: auto; }
+  }
+  @media print {
+    nav { display: none; }
+    main { max-width: none; padding: 0; }
+    header { padding-top: 0; }
+    section { break-inside: avoid; box-shadow: none; }
+    details:not([open]) > :not(summary) { display: block; }
+  }
+</style>
+<nav aria-label="Bench guide"><div><strong>Biomechanik</strong><span><a href="#load-cell">Load cell</a><a href="#motor">Motor</a><a href="#power">Power</a><a href="#travel">Travel</a><a href="#software">Software</a></span></div></nav>
+<main>
+  <header>
+    <h1>Wiring the test rig.</h1>
+    <p>20 kg load cell · HX711 · Elegoo Uno · A4988 · NEMA 17</p>
+  </header>
+  <p class="notice"><strong>Start with both USB supplies unplugged.</strong> Confirm the driver says A4988 and use the printed pin labels. Keep motor power off until the sensor works and the current limit is set using the carrier’s own procedure.</p>
+  <div class="layout">
+    <section id="load-cell">
+      <h2>Connect the load cell</h2>
+      <figure class="diagram">
+        <table aria-label="Load cell wires to HX711">
+          <thead><tr><th scope="col">Cell wire</th><th scope="col"></th><th scope="col">HX711</th></tr></thead>
+          <tbody>
+            <tr><td><i class="wire" style="--wire:#ce4539"></i>Red</td><td>→</td><td>E+</td></tr>
+            <tr><td><i class="wire" style="--wire:#252730"></i>Black</td><td>→</td><td>E−</td></tr>
+            <tr><td><i class="wire" style="--wire:#fff"></i>White</td><td>→</td><td>A−</td></tr>
+            <tr><td><i class="wire" style="--wire:#25895b"></i>Green</td><td>→</td><td>A+</td></tr>
+          </tbody>
+        </table>
+        <figcaption>Colours from the linked kit drawing. Check your leads.</figcaption>
+      </figure>
+      <figure class="diagram">
+        <table aria-label="HX711 to Elegoo Uno">
+          <thead><tr><th scope="col">HX711</th><th scope="col"></th><th scope="col">Elegoo Uno header</th></tr></thead>
+          <tbody>
+            <tr><td>VCC</td><td>→</td><td>POWER · 5V</td></tr>
+            <tr><td>GND</td><td>→</td><td>POWER · GND</td></tr>
+            <tr><td>DT / DOUT</td><td>→</td><td>DIGITAL · 6</td></tr>
+            <tr><td>SCK / CLK</td><td>→</td><td>DIGITAL · 7</td></tr>
+          </tbody>
+        </table>
+        <div class="pin-strip" role="img" aria-label="Uno digital header in printed order from seven down to zero, with six and seven highlighted">
+          <span class="selected">7</span><span class="selected">6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span><span>0</span>
+        </div>
+        <figcaption>For the single-VCC, 5 V breakout and BenchRig sketch. Leave HX711 B+/B− unused.</figcaption>
+      </figure>
+      <p>Secure the thin leads with strain relief. Power the Uno from the computer by USB and use the sensor test below.</p>
+    </section>
+
+    <section id="motor">
+      <h2>Connect the driver</h2>
+      <figure class="diagram reference-image">
+        <a href="wiring/a4988-wiring.png"><img src="wiring/a4988-wiring.png" width="600" height="361" alt="A4988 schematic showing the two motor coils on 2B/2A and 1A/1B, motor power and a 100 microfarad capacitor across VMOT and GND, and separate logic power with a common ground."></a>
+        <figcaption>Tap to enlarge. Use the labels on your red carrier. The reference drawing leaves ENABLE open. For this rig, wire EN to Uno D5 with the pull-up below.</figcaption>
+      </figure>
+      <figure class="diagram">
+        <table aria-label="A4988 wiring">
+          <thead><tr><th scope="col">From</th><th scope="col"></th><th scope="col">A4988</th></tr></thead>
+          <tbody>
+            <tr><td>Uno DIGITAL 3 / 4 / 5</td><td>→</td><td>STEP / DIR / EN</td></tr>
+            <tr><td>Uno POWER 5V / GND</td><td>→</td><td>VDD / logic GND</td></tr>
+            <tr><td>Motor coil 1 / coil 2</td><td>→</td><td>1A+1B / 2A+2B</td></tr>
+            <tr><td>PD OUT+ / OUT−</td><td>→</td><td>VMOT / motor GND</td></tr>
+          </tbody>
+        </table>
+        <figcaption>Join logic and motor ground. The Uno powers the logic. The external supply powers the motor.</figcaption>
+      </figure>
+      <ol>
+        <li>With power off and the motor plug disconnected, check black–green and blue–red in Ω mode. Each pair should read about 14.5 Ω for the listed motor. On your red carrier, fit the plug to the four motor outputs in this order: <strong>black → 2B, green → 2A, blue → 1A, red → 1B</strong>. Keep the plug off the RESET/SLEEP/STEP/DIRECTION row.</li>
+        <li>On a standard StepStick carrier, tie <code>RESET</code> and <code>SLEEP</code> together and hold high at VDD. Set <code>MS1–3</code> low for full steps. Add a <strong>10 kΩ pull-up</strong> from <code>EN</code> to VDD so reset leaves the driver disabled.</li>
+        <li>Fit a <strong>47 µF or larger</strong> electrolytic across VMOT/GND right at the driver (25 V or higher for a 9–12 V supply). Capacitor <strong>+</strong> goes to VMOT.</li>
+        <li>Set the carrier’s current limit to <strong>at most 0.60 A/phase</strong>. Identify its sense resistors and rated procedure before touching the trimmer. Standard A4988 relation is <code>VREF = 8 × I_LIMIT × R_SENSE</code>.</li>
+      </ol>
+    </section>
+
+    <section id="power" class="wide">
+      <h2>Check USB‑C power with the meter</h2>
+      <div class="subgrid">
+        <div>
+          <ol>
+            <li>Keep the driver disconnected. Change DIP switches only with USB unplugged. The charts disagree, so treat the terminals as if they could reach 20 V. Check which voltages the charger's USB‑C port lists.</li>
+            <li>Set the AN8008 to <strong>DC V</strong> with black in <strong>COM</strong> and red in <strong>VΩHz</strong>. Connect the charger and measure across the two screw terminals. Record the switch positions, voltage, and polarity once the reading is steady.</li>
+            <li>Unplug the charger. Wire the verified <strong>OUT+ → VMOT</strong> and <strong>OUT− → the adjacent motor GND</strong>. Keep PD output away from the Uno power header.</li>
+          </ol>
+          <p class="note">Use a verified, steady 9 or 12 V for this rig. If the output keeps fluctuating with nothing attached, leave the driver disconnected. The datasheet lists the LED without defining a blink code.</p>
+        </div>
+        <figure class="diagram reference-image">
+          <a href="wiring/pd-trigger-switches.png"><img src="wiring/pd-trigger-switches.png" width="894" height="842" alt="USB-C PD trigger and its switch chart. CFG1, CFG2 and CFG3 correspond to switches 1, 2 and 3. The 12 volt setting is 0, 0, 1; the 9 volt setting is 0, 0, 0."></a>
+          <figcaption>Tap to enlarge the supplied switch chart. Its assignments differ from the online manual. Verify the actual voltage on your board.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="travel">
+      <h2>Protect the travel</h2>
+      <figure class="diagram">
+        <div class="rail" role="img" aria-label="Rail with a limit switch before each end, a marked starting position in the middle and an operator cutoff away from the carriage">
+          <span class="end">Left limit</span><span>Marked start</span><span class="end">Right limit</span>
+        </div>
+        <figcaption>Carriage trips each switch before it reaches the hardware.</figcaption>
+      </figure>
+      <p><strong>Without limit switches, keep testing to short, supervised jogs with the bands removed.</strong> Start near mid-travel with a marked origin and ample clearance. Keep hands away from the rail and coupler.</p>
+      <h3>Switches first, encoder later</h3>
+      <p>The listed four-wire motor has no encoder. Add normally closed limit switches at both ends before loaded or automated runs. With motor power off, actuate each switch by hand and confirm the stop input changes. A home switch gives a repeatable origin. An encoder can help detect missed motion later.</p>
+      <h3>Put the cutoff at the front of the bench</h3>
+      <p>Put an independent, DC-rated latching cutoff in the motor supply’s positive lead, between PD OUT+ and VMOT. Mount it within reach without crossing the rail. An LED with a series resistor after the cutoff can indicate <em>motor power on</em>. Check that the carriage holds when power is cut before adding tension.</p>
+    </section>
+
+    <section id="software">
+      <h2>Test the programs on the bench</h2>
+      <ol>
+        <li><strong>Sensor only.</strong> Install HX711 0.6.6 by Rob Tillaart and upload <a href="BenchRig/BenchRig.ino">BenchRig</a> with the default zero travel window. At <strong>115200 baud, Newline</strong>, send <kbd>r</kbd>. Stable counts should change with a known load and return near baseline when removed. Calibrate counts/N before using a force limit.</li>
+        <li><strong>Logic only.</strong> With VMOT disconnected, try a measured, small pulse window in a bench copy. Send <kbd>a</kbd> and one <kbd>+</kbd>. A 5 V-compatible analyzer on D3/D4/D5 can check eight STEP pulses, DIR and active-low EN. Clip analyzer ground to Uno GND. Keep analyzer inputs off VMOT and the coil outputs.</li>
+        <li><strong>Unloaded jog.</strong> After checking power and cutoff, mark the origin and power the driver. Jog once, verify direction and measure motion. Repeat toward the mark. If power drops or the charger renegotiates, stop and check VMOT. Test <kbd>!</kbd> with an unloaded rig and reset at the mark.</li>
+      </ol>
+      <details>
+        <summary>Compare the two uploaded programs</summary>
+        <ul>
+          <li><a href="Biomechanik_Programm_V1.7z">V1 archive</a>. The calibration sketches expect DT/SCK on A0/A1 at 9600 baud. The motion sketch reverses those pins and runs at 115200. With VMOT off, check each pin map. Replace its assumed lead, microstepping and placeholder force factor before relying on its output. Test missing-sensor and stop behavior before powered use.</li>
+          <li><a href="python.zip">Python archive</a>. Its sketch uses D6/D7 at 115200. With VMOT off, test <code>TARE</code> and <code>READ_RAW</code>, then reconnect and check whether the saved factor is actually sent again. A missing sensor can read as zero or block, and <code>MOVE</code>/<code>RUN</code> accept unrestricted travel. Keep those tests logic-only.</li>
+        </ul>
+      </details>
+    </section>
+  </div>
+  <footer>
+    <a href="README.md">Calibration and bench notes</a>
+    <a href="../../Bauteilliste.xlsx%20-%20Verkn%C3%BCpfung.lnk">Bauteilliste</a>
+    <a href="https://docs.arduino.cc/hardware/uno-rev3/">Uno headers</a>
+    <a href="https://www.pololu.com/product/1182">A4988 wiring</a>
+    <a href="https://www.st.com/resource/en/application_note/dm00294046-usb-type-c-protection-and-filtering-stmicroelectronics.pdf">USB‑C PD</a>
+    <a href="https://cdn.shopify.com/s/files/1/0837/4340/8415/files/shillehtek-al016-datasheet.pdf?v=1790027048">PD trigger datasheet</a>
+    <a href="https://bama.edebris.com/manuals/aneng/an8008">AN8008 manual</a>
+  </footer>
+</main>
+</html>

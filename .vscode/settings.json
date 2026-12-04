@@ -1,0 +1,8 @@
+{
+  "arduino.useArduinoCli": true,
+  "arduino.enableUSBDetection": true,
+  "arduino.followActiveEditorSketch": true,
+  "arduino.defaultSerialMonitorBaudRate": 115200,
+  "arduino.clearOutputOnBuild": true,
+  "files.eol": "\n"
+}
