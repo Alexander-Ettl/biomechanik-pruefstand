@@ -218,7 +218,7 @@ function doctor(portArg) {
   ok(Boolean(gitName && gitMail), `Git-Identität${gitName ? `: ${gitName} <${gitMail}>` : ' fehlt (git config --global user.name / user.email)'}`);
   const hasCli = existsSync(cliPath);
   ok(hasCli, `arduino-cli ${deps.cli}`);
-  if (!hasCli) return console.log('\n-> node scripts/arduino.mjs setup');
+  if (!hasCli) return console.log('\n-> Nur nötig zum Prüfen und Hochladen von Code: node scripts/arduino.mjs setup (docs/ONBOARDING-ARDUINO.md)');
   const cores = run(['core', 'list', '--format', 'json'], { quiet: true }).stdout;
   for (const c of deps.cores) ok(cores.includes(`"id": "${c.split('@')[0]}"`) && cores.includes(`"installed_version": "${c.split('@')[1]}"`), `Board-Paket ${c}`);
   const libs = run(['lib', 'list', '--format', 'json'], { quiet: true }).stdout;
@@ -233,9 +233,11 @@ function doctor(portArg) {
     if (!g) console.log('       -> sudo usermod -aG dialout $USER   (danach ab- und anmelden)');
   }
   const st = readSelftest();
-  ok(Boolean(st.confirmed), `Selbsttest bestanden${st.confirmed ? '' : ' (node scripts/arduino.mjs selftest)'}`);
+  console.log(`${st.confirmed ? 'OK     ' : 'OFFEN  '} Selbsttest${st.confirmed ? ' bestanden' : ' noch nicht gemacht (nur zum Hochladen nötig, docs/ONBOARDING-ARDUINO.md)'}`);
   console.log('');
-  ports(portArg);
+  const found = detect(portArg);
+  if (found.chosen) console.log(`Arduino erkannt: ${found.chosen.matching_boards?.[0]?.name ?? 'Gerät'} an ${found.chosen.port.address}`);
+  else console.log('Arduino: nicht angeschlossen (nur zum Hochladen nötig)');
 }
 
 // --- Selbsttest: Blink hochladen, Serial automatisch prüfen, Mensch bestätigt LEDs ---
@@ -254,7 +256,7 @@ function writeSelftest(data) {
 function requireSelftest(sketch) {
   if (sketch === SELFTEST_SKETCH) return;
   if (!readSelftest().confirmed) {
-    die(`Gesperrt: Erst den Selbsttest bestehen (docs/ONBOARDING.md). Ablauf: node scripts/arduino.mjs selftest`);
+    die(`Hochladen ist noch gesperrt: Erst den Arduino einrichten und den Selbsttest bestehen (docs/ONBOARDING-ARDUINO.md). Mit einem Agent: "Ich habe jetzt einen Arduino, hilf mir beim Setup."`);
   }
 }
 

@@ -12,16 +12,21 @@ Alles läuft über ein Node-Skript ohne Zusatzpakete. Keine Arduino IDE, kein Pl
 | Umgebung herstellen | `node scripts/arduino.mjs setup` |
 | Board und Port erkennen | `node scripts/arduino.mjs ports` |
 | Port/Board für VS Code eintragen | `node scripts/arduino.mjs sync` |
-| Selbsttest (Blink hochladen und prüfen) | `node scripts/arduino.mjs selftest`, nach Nutzerbestätigung `selftest --confirm` |
+| Selbsttest (Blink hochladen und prüfen, braucht Arduino) | `node scripts/arduino.mjs selftest`, nach Nutzerbestätigung `selftest --confirm` |
 | Kompilieren | `node scripts/arduino.mjs compile <Sketch>` oder `compile all` |
 | Hochladen (Port automatisch) | `node scripts/arduino.mjs upload <Sketch>` |
 | Serielle Ausgabe | `node scripts/arduino.mjs monitor` (115200 Baud, blockiert, nur kurz nutzen) |
 
 Sketches liegen in `firmware/<Name>/<Name>.ino`, der Ordner heißt wie die Datei. Bei mehreren Boards `--port COM5` bzw. `--port /dev/ttyACM0` anhängen. In PowerShell Befehle mit `;` statt `&&` verketten.
 
-## Erstes Einrichten und Selbsttest (Pflicht)
+## Einrichten: ohne und mit Arduino
 
-Auf jedem neuen Rechner gilt `docs/ONBOARDING.md`: setup, VS Code, Arduino verbinden, dann `node scripts/arduino.mjs selftest`. Der Nutzer beantwortet die LED-Fragen, erst dann `selftest --confirm`. Bis dahin sperrt das Skript den Upload aller Sketches außer `Blink`. Die Sperre nie umgehen. Bittet jemand um Hilfe beim Einrichten oder meldet er ein neues Gerät, folge der Datei Schritt für Schritt.
+Der Arduino ist **optional**. Er wandert im Team zwischen den Rechnern, nicht jeder hat ihn immer da.
+
+- **Neuer Rechner:** `docs/ONBOARDING.md` Schritt für Schritt (Git, GitHub, Repo, Node.js, Identität). Danach einmal fragen, ob der Nutzer den Arduino da hat und einrichten will. **Nein** ist völlig in Ordnung: Er bearbeitet den Code, committet und pusht ganz normal. Nicht erneut drängen.
+- **Später:** Sagt der Nutzer „Ich habe jetzt einen Arduino“, „hilf mir beim Setup“ oder Ähnliches, führe `docs/ONBOARDING-ARDUINO.md` aus. Starte mit `node scripts/arduino.mjs doctor` und beginne beim ersten offenen Punkt. Frage nicht noch einmal, ob er einen Arduino möchte.
+- **Sperre:** Ohne bestandenen Selbsttest sperrt das Skript den Upload aller Sketches außer `Blink`. Kompilieren ist nie gesperrt. Der Nutzer beantwortet die LED-Fragen, erst dann `selftest --confirm`. Die Sperre nie umgehen. Ist der Selbsttest bestanden, gilt er für diesen Rechner und bleibt beim Weiterreichen des Arduinos gültig.
+- Fragt ein Nutzer ohne Arduino nach Hochladen oder Serial Monitor, erkläre freundlich, dass dafür der Arduino-Setup nötig ist, und biete ihn an.
 
 ## Ablauf bei Problemen mit der Umgebung
 

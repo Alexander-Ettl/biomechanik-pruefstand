@@ -5,10 +5,11 @@ Firmware und Werkzeug für den Prüfstand (Arduino Mega 2560, HX711-Wägezelle, 
 ## Schnellstart für neue Teammitglieder
 
 1. Einladung zum Repo per E-Mail annehmen (Du brauchst einen GitHub-Account).
-2. [VS Code](https://code.visualstudio.com) öffnen, Arduino Mega per USB anstecken, den Chat öffnen (Strg+Alt+I), Modus **Agent** wählen und den Text aus [docs/START-PROMPT.md](docs/START-PROMPT.md) einfügen.
-3. Der Agent installiert Git, die GitHub CLI und Node.js, meldet dich bei GitHub an (im Browser), klont dieses Repo, richtet VS Code ein, verbindet den Arduino und lädt das Testprogramm hoch. Dann sagt er dir, was du an den LEDs prüfen sollst.
+2. [VS Code](https://code.visualstudio.com) öffnen, den Chat öffnen (Strg+Alt+I), Modus **Agent** wählen und den Text aus [docs/START-PROMPT.md](docs/START-PROMPT.md) einfügen.
+3. Der Agent installiert Git, die GitHub CLI und Node.js, meldet dich bei GitHub an (im Browser), klont dieses Repo, richtet VS Code ein, fragt dann, ob du den Arduino gerade da hast. **Ohne Arduino** kannst du sofort den Code bearbeiten, committen und pushen. **Mit Arduino** geht er mit dir den Arduino-Teil durch (Compiler, Testprogramm, LEDs prüfen).
+4. Später einen Arduino da? Schreib dem Agent im Repo: *„Ich habe jetzt einen Arduino, hilf mir beim Setup.“*
 
-**Erst wenn du den Selbsttest bestanden hast, sind die übrigen Sketches freigeschaltet.** Ohne Agent geht es von Hand mit [docs/ONBOARDING.md](docs/ONBOARDING.md). Änderungen holen und hochladen: [docs/GIT-FUER-EINSTEIGER.md](docs/GIT-FUER-EINSTEIGER.md).
+**Erst wenn du den Selbsttest bestanden hast, kannst du die übrigen Sketches auf den Arduino hochladen.** Bearbeiten und Prüfen geht immer. Ohne Agent geht es von Hand mit [docs/ONBOARDING.md](docs/ONBOARDING.md) und [docs/ONBOARDING-ARDUINO.md](docs/ONBOARDING-ARDUINO.md). Änderungen holen und hochladen: [docs/GIT-FUER-EINSTEIGER.md](docs/GIT-FUER-EINSTEIGER.md).
 
 ## Einmalig einrichten
 

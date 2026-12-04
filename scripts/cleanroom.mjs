@@ -16,9 +16,8 @@ import { join } from 'node:path';
 const isWin = platform() === 'win32';
 const base = join(isWin ? 'C:\\Dev' : join(homedir(), 'dev'), 'cleanroom');
 const pointer = join(base, 'latest.txt');
-const PROMPT = `Richte meinen Rechner für den Prüfstand ein. Folge Schritt für Schritt docs/ONBOARDING.md:
-Umgebung installieren, VS Code einrichten, Arduino verbinden, das Testprogramm Blink
-hochladen und mit mir den Selbsttest durchgehen. Frag mich, wenn ich etwas tun muss.`;
+const PROMPT = `Richte meinen Rechner für den Prüfstand ein. Folge Schritt für Schritt docs/ONBOARDING.md.
+Frag mich, wenn ich etwas tun muss.`;
 
 function sh(cmd, args, opts = {}) {
   return spawnSync(cmd, args, { encoding: 'utf8', shell: isWin, ...opts });
@@ -74,7 +73,7 @@ Es öffnet sich ein frisches VS Code ohne Erweiterungen, Einstellungen und Ardui
 
 ${PROMPT.split('\n').map((x) => '     ' + x).join('\n')}
 
-  4. Dem Agent bei Rückfragen antworten. Arduino per USB angesteckt lassen.
+  4. Dem Agent bei Rückfragen antworten. Auf die Frage nach dem Arduino mit Ja antworten und ihn per USB angesteckt lassen. (Mit Nein prüfst du den Weg ohne Arduino.)
   5. Zum Schluss auswerten: node scripts/cleanroom.mjs check`);
 }
 
