@@ -5,6 +5,6 @@ description: Richtet die Arduino-Entwicklungsumgebung des Biomechanik-Prüfstand
 
 # Prüfstand-Umgebung
 
-Die Regeln und Befehle stehen in `AGENTS.md` im Repo-Root (einzige Quelle, gilt für alle Agents). Lies sie und folge dem Abschnitt „Ablauf bei Problemen mit der Umgebung“ bzw. „Abhängigkeiten“.
+Neuer Rechner, Einrichten, "Onboarding" oder Selbsttest: `docs/ONBOARDING.md` Schritt für Schritt befolgen. Die Regeln und Befehle stehen in `AGENTS.md` im Repo-Root (einzige Quelle, gilt für alle Agents). Lies sie und folge dem Abschnitt „Ablauf bei Problemen mit der Umgebung“ bzw. „Abhängigkeiten“.
 
 Kurz: `node scripts/arduino.mjs doctor`, bei `FEHLT` `setup`, zum Schluss `compile all`. Versionen nur in `arduino-deps.txt` ändern.

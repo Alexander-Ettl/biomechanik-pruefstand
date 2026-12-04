@@ -32,6 +32,12 @@
       "problemMatcher": []
     },
     {
+      "label": "Prüfstand: Selbsttest (Blink)",
+      "type": "shell",
+      "command": "node scripts/arduino.mjs selftest",
+      "problemMatcher": []
+    },
+    {
       "label": "Prüfstand: Umgebung herstellen",
       "type": "shell",
       "command": "node scripts/arduino.mjs setup",

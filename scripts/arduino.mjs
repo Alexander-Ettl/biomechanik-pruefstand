@@ -7,12 +7,13 @@
 //   node scripts/arduino.mjs ports                 angeschlossene Boards anzeigen
 //   node scripts/arduino.mjs compile <Sketch|all>  kompilieren
 //   node scripts/arduino.mjs upload <Sketch>       kompilieren und hochladen (Port wird erkannt)
+//   node scripts/arduino.mjs selftest [--confirm]  Blink hochladen und prüfen; --confirm schaltet die übrigen Sketches frei
 //   node scripts/arduino.mjs sync                  Port und Board für die VS-Code-Erweiterung eintragen
 //   node scripts/arduino.mjs monitor [Baud]        serielle Ausgabe lesen (Standard 115200)
 //
 // Optional: --port COM5 oder --port /dev/ttyACM0, wenn mehrere Boards hängen.
 
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { homedir, platform, arch } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -39,10 +40,17 @@ function readDeps() {
   return deps;
 }
 
-function run(args, { quiet = false } = {}) {
-  const r = spawnSync(cliPath, ['--no-color', ...args], { cwd: root, encoding: 'utf8', stdio: quiet ? 'pipe' : ['inherit', 'inherit', 'inherit'] });
+function run(args, { quiet = false, timeout } = {}) {
+  const r = spawnSync(cliPath, ['--no-color', ...args], { cwd: root, encoding: 'utf8', timeout, stdio: quiet ? 'pipe' : ['inherit', 'inherit', 'inherit'] });
+  if (r.error?.code === 'ETIMEDOUT') return { ...r, status: null, timedOut: true };
   if (r.error) throw r.error;
   return r;
+}
+
+// avrdude 8 dreht bei belegtem Port mit 100 % CPU endlos weiter. Nach dem Timeout aufräumen.
+function killAvrdude() {
+  if (isWin) spawnSync('taskkill', ['/IM', 'avrdude.exe', '/F'], { stdio: 'ignore' });
+  else spawnSync('pkill', ['-f', 'tools/avrdude'], { stdio: 'ignore' });
 }
 
 function needCli() {
@@ -168,6 +176,7 @@ function compile(name) {
 
 function upload(name, portArg) {
   needCli();
+  requireSelftest(name);
   const chosen = ports(portArg);
   if (!chosen) die('Kein eindeutiger Arduino-Port. Board anschließen oder --port angeben.');
   const port = chosen.port.address;
@@ -179,7 +188,11 @@ function upload(name, portArg) {
   }
   compile(name);
   console.log(`\n== Lade ${name} auf ${port} hoch`);
-  const r = run(['upload', '--fqbn', BOARD, '--port', port, '--input-dir', join(root, '.build', name), sketchDir(name)]);
+  const r = run(['upload', '--fqbn', BOARD, '--port', port, '--input-dir', join(root, '.build', name), sketchDir(name)], { timeout: 90000 });
+  if (r.timedOut) {
+    killAvrdude();
+    die(`Upload nach 90 s abgebrochen: ${port} ist vermutlich belegt. Serial Monitor in VS Code (Stecker/X-Symbol unten) und andere Programme schließen, dann erneut.`);
+  }
   if (r.status !== 0) die(`Upload fehlgeschlagen. ${isWin ? 'Serial Monitor oder Arduino IDE schließen, die den Port belegen.' : 'Zugriff auf den Port? Gruppe dialout nötig (siehe doctor).'}`);
   console.log('\nUpload erfolgreich.');
 }
@@ -211,8 +224,79 @@ function doctor(portArg) {
     ok(g, 'Benutzer in Gruppe dialout (Zugriff auf /dev/ttyACM0)');
     if (!g) console.log('       -> sudo usermod -aG dialout $USER   (danach ab- und anmelden)');
   }
+  const st = readSelftest();
+  ok(Boolean(st.confirmed), `Selbsttest bestanden${st.confirmed ? '' : ' (node scripts/arduino.mjs selftest)'}`);
   console.log('');
   ports(portArg);
+}
+
+// --- Selbsttest: Blink hochladen, Serial automatisch prüfen, Mensch bestätigt LEDs ---
+const SELFTEST_FILE = join(toolDir, 'selftest.json');
+const SELFTEST_SKETCH = 'Blink';
+
+function readSelftest() {
+  try { return JSON.parse(readFileSync(SELFTEST_FILE, 'utf8')); } catch { return {}; }
+}
+
+function writeSelftest(data) {
+  mkdirSync(toolDir, { recursive: true });
+  writeFileSync(SELFTEST_FILE, JSON.stringify(data, null, 2) + '\n');
+}
+
+function requireSelftest(sketch) {
+  if (sketch === SELFTEST_SKETCH) return;
+  if (!readSelftest().confirmed) {
+    die(`Gesperrt: Erst den Selbsttest bestehen (docs/ONBOARDING.md). Ablauf: node scripts/arduino.mjs selftest`);
+  }
+}
+
+// Liest `ms` Millisekunden lang die serielle Ausgabe; schickt optional nach `sendAfter` ms ein Zeichen.
+function readSerial(port, ms, send, sendAfter) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(cliPath, ['--no-color', 'monitor', '--port', port, '--config', 'baudrate=115200', '--quiet', '--raw'], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '';
+    let err = '';
+    p.stdout.on('data', (d) => { out += d; });
+    p.stderr.on('data', (d) => { err += d; });
+    p.on('error', reject);
+    if (send) setTimeout(() => { try { p.stdin.write(send); } catch { /* Monitor schon beendet */ } }, sendAfter);
+    setTimeout(() => p.kill(), ms);
+    p.on('close', () => resolve({ out, err }));
+  });
+}
+
+async function selftest(portArg, confirm) {
+  needCli();
+  if (confirm) {
+    const st = readSelftest();
+    if (!st.auto?.ok) die('Erst `selftest` ausführen: Es muss automatisch bestanden sein, bevor du bestätigen kannst.');
+    writeSelftest({ ...st, confirmed: true, confirmedAt: new Date().toISOString() });
+    console.log('Selbsttest bestätigt. Die übrigen Sketches sind freigeschaltet.');
+    return;
+  }
+  writeSelftest({});
+  const chosen = ports(portArg);
+  if (!chosen) die('Kein Arduino gefunden. Selbsttest abgebrochen.');
+  const port = chosen.port.address;
+  upload(SELFTEST_SKETCH, portArg);
+  console.log('\n== Lese serielle Ausgabe (7 s) und sende ein "x" ...');
+  const { out, err } = await readSerial(port, 7000, 'x', 3000);
+  const blink = /LED (an|aus)\s+#\d+/.test(out);
+  const echo = /Echo: x/.test(out);
+  const lines = out.split(/\r?\n/).filter(Boolean);
+  console.log(lines.slice(0, 5).map((l) => `   ${l}`).join('\n') || '   (keine Ausgabe)');
+  if (err.trim()) console.log(`   Hinweis: ${err.trim().split('\n')[0]}`);
+  console.log(`\nBlink-Zeilen empfangen:  ${blink ? 'OK' : 'FEHLT'}`);
+  console.log(`Echo vom Arduino:        ${echo ? 'OK' : 'FEHLT'}`);
+  const ok = blink && echo;
+  writeSelftest({ auto: { ok, port, at: new Date().toISOString() }, confirmed: false });
+  if (!ok) die('Automatischer Teil nicht bestanden. Port belegt (Serial Monitor offen?), Kabel oder Treiber prüfen, dann erneut ausführen.');
+  console.log(`
+Automatischer Teil bestanden. Jetzt von Hand prüfen:
+  1. Die Onboard-LED "L" (neben AREF) blinkt etwa einmal pro Sekunde.
+  2. Serial Monitor (Steckersymbol unten): "LED an/aus #n" zählt hoch, die TX-LED flackert.
+  3. Im Monitor "x" senden: "Echo: x" erscheint, die RX-LED flackert.
+Wenn alles stimmt: node scripts/arduino.mjs selftest --confirm`);
 }
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -225,6 +309,7 @@ switch (cmd) {
   case 'ports': ports(portArg); break;
   case 'compile': rest[0] ? compile(rest[0]) : die('Sketch-Name angeben, z. B. LoadCellTest, oder "all".'); break;
   case 'upload': rest[0] ? upload(rest[0], portArg) : die('Sketch-Name angeben, z. B. LoadCellTest.'); break;
+  case 'selftest': await selftest(portArg, rest.includes('--confirm')); break;
   case 'sync': needCli(); syncEditorConfig({ quiet: true }); break;
   case 'monitor': monitor(rest[0] ?? '115200', portArg); break;
   default:

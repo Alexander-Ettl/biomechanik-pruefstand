@@ -12,11 +12,16 @@ Alles läuft über ein Node-Skript ohne Zusatzpakete. Keine Arduino IDE, kein Pl
 | Umgebung herstellen | `node scripts/arduino.mjs setup` |
 | Board und Port erkennen | `node scripts/arduino.mjs ports` |
 | Port/Board für VS Code eintragen | `node scripts/arduino.mjs sync` |
+| Selbsttest (Blink hochladen und prüfen) | `node scripts/arduino.mjs selftest`, nach Nutzerbestätigung `selftest --confirm` |
 | Kompilieren | `node scripts/arduino.mjs compile <Sketch>` oder `compile all` |
 | Hochladen (Port automatisch) | `node scripts/arduino.mjs upload <Sketch>` |
 | Serielle Ausgabe | `node scripts/arduino.mjs monitor` (115200 Baud, blockiert, nur kurz nutzen) |
 
 Sketches liegen in `firmware/<Name>/<Name>.ino`, der Ordner heißt wie die Datei. Bei mehreren Boards `--port COM5` bzw. `--port /dev/ttyACM0` anhängen. In PowerShell Befehle mit `;` statt `&&` verketten.
+
+## Erstes Einrichten und Selbsttest (Pflicht)
+
+Auf jedem neuen Rechner gilt `docs/ONBOARDING.md`: setup, VS Code, Arduino verbinden, dann `node scripts/arduino.mjs selftest`. Der Nutzer beantwortet die LED-Fragen, erst dann `selftest --confirm`. Bis dahin sperrt das Skript den Upload aller Sketches außer `Blink`. Die Sperre nie umgehen. Bittet jemand um Hilfe beim Einrichten oder meldet er ein neues Gerät, folge der Datei Schritt für Schritt.
 
 ## Ablauf bei Problemen mit der Umgebung
 
