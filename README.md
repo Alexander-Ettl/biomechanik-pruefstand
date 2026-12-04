@@ -25,6 +25,8 @@ node scripts/arduino.mjs doctor
 
 ## Ohne Editor (auch für KI-Agents)
 
+Die Agent-Regeln stehen in [`AGENTS.md`](AGENTS.md). Sie gelten für GitHub Copilot, Claude, Codex, Gemini und andere gleichermaßen. Copilot liest zusätzlich `.github/copilot-instructions.md` und den Skill in `.claude/skills/`. In VS Code gibt es außerdem Aufgaben unter *Terminal → Aufgabe ausführen* (Umgebung prüfen, alles kompilieren, Sketch hochladen).
+
 ```
 node scripts/arduino.mjs ports                 # Board erkennen
 node scripts/arduino.mjs compile LoadCellTest  # oder: all

@@ -1,0 +1,23 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "Prüfstand: Umgebung prüfen", "type": "shell", "command": "node scripts/arduino.mjs doctor", "problemMatcher": [] },
+    { "label": "Prüfstand: Umgebung herstellen", "type": "shell", "command": "node scripts/arduino.mjs setup", "problemMatcher": [] },
+    { "label": "Prüfstand: Alle Sketches kompilieren", "type": "shell", "command": "node scripts/arduino.mjs compile all", "group": "build", "problemMatcher": [] },
+    {
+      "label": "Prüfstand: Sketch hochladen",
+      "type": "shell",
+      "command": "node scripts/arduino.mjs upload ${input:sketch}",
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "sketch",
+      "type": "pickString",
+      "description": "Sketch (Motorsketches nur mit Aufsicht am Prüfstand!)",
+      "options": ["LoadCellTest", "LoadCellCalibration", "MotorJogTest", "LoadCellMotorTest", "BenchRig"],
+      "default": "LoadCellTest"
+    }
+  ]
+}

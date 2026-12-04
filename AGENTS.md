@@ -1,12 +1,45 @@
-# Hinweise für KI-Agents
+# Hinweise für KI-Agents (Copilot, Claude, Codex, Gemini, Cursor, andere)
 
-Projekt: Arduino-Mega-Prüfstand (Windows und Linux). Antworte dem Team auf Deutsch.
+Projekt: Arduino-Mega-2560-Prüfstand mit HX711-Wägezelle und A4988-Schrittmotortreiber. Das Team arbeitet unter Windows und Linux. Antworte auf Deutsch. Diese Datei ist die einzige Quelle für Agent-Regeln, alle anderen Agent-Dateien verweisen hierher.
 
-- Umgebung und Versionen stehen ausschließlich in `arduino-deps.txt`. Installiere nie Bibliotheken oder Boardpakete an anderer Stelle (kein `arduino-cli lib install` per Hand, keine Arduino IDE, kein PlatformIO).
-- Alle Arbeitsschritte laufen über `node scripts/arduino.mjs <setup|doctor|ports|compile|upload|monitor>`. Der Befehl funktioniert auf Windows und Linux gleich.
-- Vor Änderungen an der Firmware: `node scripts/arduino.mjs compile all`. Nach dem Hochladen den Monitor nur kurz lesen, er blockiert sonst.
-- Sketch-Ordner heißen wie die `.ino`-Datei darin (`firmware/<Name>/<Name>.ino`).
-- Motor: Nie ohne Rückfrage hochladen oder Befehle senden, die den Motor fahren. Der Prüfstand hat keine Endschalter. Das Team muss neben dem Aufbau stehen.
-- Pfade ohne OneDrive/Nextcloud. Windows: `C:\Dev`, Linux: `~/dev`.
-- Git: Commits unter dem eigenen persönlichen Account, nicht unter „Rebel Builds“. Vor dem ersten Commit `git config user.name` und `user.email` im Repo prüfen.
-- Skill: `.claude/skills/pruefstand-umgebung/SKILL.md`.
+## Befehle (Windows, Linux, macOS gleich)
+
+Alles läuft über ein Node-Skript ohne Zusatzpakete. Keine Arduino IDE, kein PlatformIO, keine eigenen `arduino-cli`-Installationen.
+
+| Ziel | Befehl |
+| --- | --- |
+| Umgebung prüfen | `node scripts/arduino.mjs doctor` |
+| Umgebung herstellen | `node scripts/arduino.mjs setup` |
+| Board und Port erkennen | `node scripts/arduino.mjs ports` |
+| Kompilieren | `node scripts/arduino.mjs compile <Sketch>` oder `compile all` |
+| Hochladen (Port automatisch) | `node scripts/arduino.mjs upload <Sketch>` |
+| Serielle Ausgabe | `node scripts/arduino.mjs monitor` (115200 Baud, blockiert, nur kurz nutzen) |
+
+Sketches liegen in `firmware/<Name>/<Name>.ino`, der Ordner heißt wie die Datei. Bei mehreren Boards `--port COM5` bzw. `--port /dev/ttyACM0` anhängen. In PowerShell Befehle mit `;` statt `&&` verketten.
+
+## Ablauf bei Problemen mit der Umgebung
+
+1. `doctor` ausführen und die Ausgabe lesen.
+2. `FEHLT` bei CLI, Board-Paket oder Bibliothek: `setup`, danach erneut `doctor`.
+3. Linux, Gruppe `dialout` fehlt: dem Nutzer `sudo usermod -aG dialout $USER` nennen, danach neu starten. Nicht selbst ausführen.
+4. Kein Port: Datenkabel statt Ladekabel prüfen, anderen USB-Anschluss testen, unter Windows ggf. Treiber.
+5. Zum Abschluss `compile all`.
+
+## Abhängigkeiten
+
+- Alle Versionen stehen in `arduino-deps.txt` (arduino-cli, Board-Paket, Bibliotheken). Nur dort ändern.
+- Neue Bibliothek: Name und Version mit `.tools/arduino-cli lib search <Name>` ermitteln, Zeile `lib  Name@x.y.z` eintragen (immer mit Version), `setup`, `compile all`, committen. Dem Team sagen: `git pull` und `setup`.
+- Die Bibliothek heißt `HX711` von Rob Tillaart, nicht „HX711 Arduino Library“ (bogde).
+
+## Sicherheit am Prüfstand
+
+- Nie ohne Rückfrage den Motorsketch (`MotorJogTest`, `LoadCellMotorTest`, `BenchRig`) hochladen oder Befehle senden, die den Motor fahren. Der Prüfstand hat keine Endschalter, jemand muss daneben stehen.
+- Lesende Sketches (`LoadCellTest`, `LoadCellCalibration`) dürfen nach Absprache hochgeladen werden.
+- Aufbau, Verdrahtung und Kalibrierung: `docs/Aufbau-und-Tests.md`.
+
+## Repository
+
+- Repo in `C:\Dev` bzw. `~/dev` halten, nie in OneDrive oder Nextcloud. Keine Abhängigkeitsordner dorthin.
+- Nicht committen: `.tools/`, `.build/`, `.vscode/arduino.json`, Zugangsdaten.
+- Git-Identität: eigener persönlicher Account. Vor dem ersten Commit `git config user.name` und `user.email` prüfen.
+- Kleine Änderungen direkt auf `main`, größere über Branch und Pull Request.
