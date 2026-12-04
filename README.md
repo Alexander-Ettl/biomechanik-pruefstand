@@ -44,6 +44,7 @@ node scripts/arduino.mjs monitor               # serielle Ausgabe, 115200 Baud
 
 | Ordner | Zweck |
 | --- | --- |
+| `firmware/Blink` | Funktionstest: Onboard-LED blinkt, Serial-Echo (prüft Upload und Verbindung) |
 | `firmware/LoadCellTest` | Rohwerte der Wägezelle lesen |
 | `firmware/LoadCellCalibration` | Kraft kalibrieren |
 | `firmware/MotorJogTest` | Motor in kleinen Schritten bewegen |

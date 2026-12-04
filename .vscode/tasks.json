@@ -57,13 +57,14 @@
       "type": "pickString",
       "description": "Sketch (Motorsketches nur mit Aufsicht am Prüfstand!)",
       "options": [
+        "Blink",
         "LoadCellTest",
         "LoadCellCalibration",
         "MotorJogTest",
         "LoadCellMotorTest",
         "BenchRig"
       ],
-      "default": "LoadCellTest"
+      "default": "Blink"
     }
   ]
 }
