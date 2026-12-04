@@ -1,5 +1,15 @@
 {
   "version": "2.0.0",
+  "linux": {
+    "options": {
+      "shell": {
+        "executable": "/bin/bash",
+        "args": [
+          "-ic"
+        ]
+      }
+    }
+  },
   "tasks": [
     {
       "label": "Prüfstand: Arduino-Port abgleichen",
