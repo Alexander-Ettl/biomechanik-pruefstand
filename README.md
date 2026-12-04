@@ -17,11 +17,13 @@ node scripts/arduino.mjs doctor
 
 **Pfad:** Klone das Repository nach `C:\Dev` (Windows) bzw. `~/dev` (Linux), nicht in OneDrive oder Nextcloud.
 
-**Nur Linux:** Damit der Upload Zugriff auf den Port hat, einmalig `sudo usermod -aG dialout $USER` ausführen und danach ab- und wieder anmelden.
+**Nur Linux:** Damit der Upload Zugriff auf den Port hat, einmalig `sudo usermod -aG dialout $USER` ausführen und danach den Rechner neu starten (Abmelden reicht oft nicht).
 
 ## In VS Code
 
-Öffne den Ordner in VS Code und installiere die empfohlene Erweiterung **Arduino Community Edition**. Wenn du eine `.ino`-Datei öffnest, erscheinen oben rechts zwei Symbole: Kompilieren (Haken) und Hochladen (Pfeil). Beim Anstecken meldet die Erweiterung das Board und den Port (z. B. COM5 oder /dev/ttyACM0). Falls zusätzlich „VS Arduino“ (HiTECH) installiert ist, deaktiviere es für diesen Ordner, sonst kollidieren die Tastenkürzel.
+![Arduino in VS Code: Port, Prüfen, Hochladen, Monitor, Chat](docs/arduino-bedienung.png)
+
+Öffne den Ordner in VS Code und installiere die empfohlene Erweiterung **Arduino Community Edition**. Falls „VS Arduino“ (HiTECH) installiert ist, deinstalliere es, sonst kollidieren die Tastenkürzel.
 
 ## Ohne Editor (auch für KI-Agents)
 

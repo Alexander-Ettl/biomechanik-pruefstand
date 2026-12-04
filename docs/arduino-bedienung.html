@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Arduino in VS Code: Bedienung</title>
+<style>
+  :root { --ink:#1d1d1f; --mute:#6e6e73; --blue:#0071e3; --card:#f5f5f7; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { background: transparent; }
+  body { background: transparent; }
+  .card {
+    width: 1400px; padding: 68px 72px 60px; border-radius: 36px; background: var(--card);
+    font-family: -apple-system, "SF Pro Display", "Helvetica Neue", Helvetica, "Liberation Sans", Arial, sans-serif;
+    color: var(--ink);
+  }
+  h1 { font-size: 46px; line-height: 1.05; font-weight: 700; letter-spacing: -.028em; }
+  .sub { margin-top: 12px; font-size: 21px; color: var(--mute); letter-spacing: -.005em; }
+
+  /* ---------- Fenster ---------- */
+  .win {
+    margin-top: 44px; border-radius: 16px; background: #1f1f1f; color: #cccccc;
+    box-shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 30px 60px -20px rgba(0,0,0,.35), 0 0 0 1px rgba(0,0,0,.5);
+    font-family: -apple-system, "Segoe UI", "Helvetica Neue", "Liberation Sans", Arial, sans-serif; font-size: 14px;
+  }
+  .main { display: flex; height: 372px; }
+  .editor { flex: 1; min-width: 0; display: flex; flex-direction: column; border-radius: 16px 0 0 0; }
+  .tabs { height: 44px; display: flex; align-items: stretch; background: #181818; border-bottom: 1px solid #2b2b2b; border-radius: 16px 0 0 0; }
+  .tab { display: flex; align-items: center; gap: 8px; padding: 0 22px; background: #1f1f1f; color: #fff; border-top: 2px solid var(--blue); margin-left: 0; border-radius: 16px 0 0 0; }
+  .tab small { color: #7a7a7a; font-size: 12px; }
+  .acts { margin-left: auto; display: flex; align-items: center; gap: 6px; padding-right: 18px; }
+  .act { position: relative; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 7px; background: rgba(255,255,255,.07); }
+  .act img { width: 20px; height: 20px; }
+
+  .code { flex: 1; padding: 22px 0 0 0; font: 15px/1.75 "DejaVu Sans Mono", Menlo, Consolas, monospace; color: #9cdcfe; }
+  .ln { display: flex; }
+  .ln b { width: 54px; text-align: right; padding-right: 22px; color: #4d4d4d; font-weight: 400; }
+  .k { color: #569cd6; } .t { color: #4ec9b0; } .s { color: #ce9178; } .n { color: #b5cea8; } .f { color: #dcdcaa; } .p { color: #c586c0; }
+
+  .chat { width: 330px; border-left: 1px solid #2b2b2b; background: #181818; display: flex; flex-direction: column; border-radius: 0 16px 0 0; }
+  .chead { height: 44px; display: flex; align-items: center; padding: 0 18px; gap: 10px; border-bottom: 1px solid #2b2b2b; color: #fff; font-weight: 600; font-size: 13px; letter-spacing: .02em; text-transform: uppercase; position: relative; }
+  .cbody { padding: 18px; display: flex; flex-direction: column; gap: 12px; font-size: 14px; line-height: 1.4; }
+  .me { align-self: flex-end; background: #0b4f8a; color: #fff; padding: 9px 13px; border-radius: 14px 14px 4px 14px; max-width: 86%; }
+  .ai { align-self: flex-start; background: #262626; padding: 9px 13px; border-radius: 14px 14px 14px 4px; max-width: 90%; color: #e6e6e6; }
+  .ai code { font-family: "DejaVu Sans Mono", monospace; font-size: 12.5px; color: #9cdcfe; }
+  .input { margin: auto 18px 18px; height: 40px; border: 1px solid #333; border-radius: 10px; color: #6b6b6b; padding: 10px 13px; font-size: 13.5px; }
+
+  .status { height: 32px; display: flex; align-items: center; background: #181818; border-top: 1px solid #2b2b2b; border-radius: 0 0 16px 16px; padding: 0 12px; gap: 4px; font-size: 13px; color: #cfcfcf; }
+  .si { position: relative; display: flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: 6px; white-space: nowrap; }
+  .si.hl { background: rgba(255,255,255,.08); color: #fff; }
+  .si svg { width: 15px; height: 15px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #30d158; }
+
+  /* ---------- Nummern ---------- */
+  .b {
+    position: absolute; width: 26px; height: 26px; border-radius: 50%; background: var(--blue); color: #fff;
+    font: 600 14px/26px -apple-system, "Helvetica Neue", "Liberation Sans", Arial, sans-serif; text-align: center; font-style: normal;
+    box-shadow: 0 0 0 3px #1f1f1f; letter-spacing: 0;
+  }
+  .below { top: calc(100% + 8px); left: 50%; margin-left: -13px; }
+  .above { bottom: calc(100% + 9px); left: 50%; margin-left: -13px; }
+  .chead .b { position: static; box-shadow: none; margin-left: auto; }
+
+  /* ---------- Legende ---------- */
+  .legend { margin-top: 40px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 26px; }
+  .item .b { position: static; display: block; box-shadow: none; margin-bottom: 14px; }
+  .item h2 { font-size: 21px; font-weight: 600; letter-spacing: -.015em; }
+  .item p { margin-top: 6px; font-size: 16px; line-height: 1.42; color: var(--mute); }
+  kbd { display: inline-block; margin-top: 12px; font: 500 13px/1 -apple-system, "Helvetica Neue", "Liberation Sans", Arial, sans-serif; color: var(--ink); background: #fff; border: 1px solid #d2d2d7; border-bottom-width: 2px; border-radius: 7px; padding: 6px 9px; }
+  .note { margin-top: 38px; padding-top: 22px; border-top: 1px solid #d2d2d7; font-size: 16px; color: var(--mute); display: flex; justify-content: space-between; gap: 30px; }
+  .note b { color: var(--ink); font-weight: 600; }
+</style>
+</head>
+<body>
+<main class="card">
+
+<h1>Arduino in VS Code</h1>
+<p class="sub">Arduino per USB anschließen, eine .ino-Datei öffnen, dann von 1 bis 4.</p>
+
+<div class="win">
+  <div class="main">
+    <div class="editor">
+      <div class="tabs">
+        <div class="tab">LoadCellTest.ino</div>
+        <div class="acts">
+          <div class="act" title="Prüfen"><img src="img/verify.svg" alt="Prüfen"><i class="b below">2</i></div>
+          <div class="act" title="Hochladen"><img src="img/upload.svg" alt="Hochladen"><i class="b below">3</i></div>
+        </div>
+      </div>
+      <div class="code">
+        <div class="ln"><b>1</b><span><span class="p">#include</span> <span class="s">&lt;HX711.h&gt;</span></span></div>
+        <div class="ln"><b>2</b><span></span></div>
+        <div class="ln"><b>3</b><span><span class="t">const uint8_t</span> HX_DOUT = <span class="n">6</span>;</span></div>
+        <div class="ln"><b>4</b><span><span class="t">const uint8_t</span> HX_SCK = <span class="n">7</span>;</span></div>
+        <div class="ln"><b>5</b><span>HX711 scale;</span></div>
+        <div class="ln"><b>6</b><span></span></div>
+        <div class="ln"><b>7</b><span><span class="k">void</span> <span class="f">setup</span>() {</span></div>
+        <div class="ln"><b>8</b><span>&nbsp;&nbsp;Serial.<span class="f">begin</span>(<span class="n">115200</span>);</span></div>
+        <div class="ln"><b>9</b><span>}</span></div>
+      </div>
+    </div>
+    <div class="chat">
+      <div class="chead">Chat <i class="b">5</i></div>
+      <div class="cbody">
+        <div class="me">Kompiliere alle Sketches</div>
+        <div class="ai">Fertig. 5 von 5 kompiliert.</div>
+        <div class="me">Lade LoadCellTest hoch</div>
+        <div class="ai">Hochgeladen auf <code>COM5</code>.</div>
+      </div>
+      <div class="input">Frag den Agent …</div>
+    </div>
+  </div>
+  <div class="status">
+    <div class="si">LoadCellTest.ino</div>
+    <div class="si">Arduino Mega or Mega 2560</div>
+    <div class="si hl"><span class="dot"></span>COM5<i class="b above">1</i></div>
+    <div class="si hl"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 1.5v3M10.5 1.5v3M3.5 4.5h9v2.5a4.5 4.5 0 0 1-9 0zM8 11.5v3"/></svg><i class="b above">4</i></div>
+  </div>
+</div>
+
+<div class="legend">
+  <div class="item"><i class="b">1</i><h2>Port</h2><p>Zeigt, wo der Arduino hängt, z.&nbsp;B.&nbsp;COM5. Beim Anstecken auf „Yes“ klicken.</p></div>
+  <div class="item"><i class="b">2</i><h2>Prüfen</h2><p>Übersetzt den Code. Es wird nichts hochgeladen.</p><kbd>Strg + Alt + R</kbd></div>
+  <div class="item"><i class="b">3</i><h2>Hochladen</h2><p>Übersetzt und überträgt den Code auf den Arduino.</p><kbd>Strg + Alt + U</kbd></div>
+  <div class="item"><i class="b">4</i><h2>Monitor</h2><p>Zeigt, was der Arduino sendet. 115200 Baud.</p></div>
+  <div class="item"><i class="b">5</i><h2>Chat</h2><p>Dem Agent sagen, was er tun soll. Er nutzt dieselben Befehle.</p><kbd>Strg + Alt + I</kbd></div>
+</div>
+
+<div class="note"><span><b>Es gilt die geöffnete .ino-Datei.</b> Vor dem Hochladen den Monitor schließen.</span><span>Motor-Sketches nur hochladen, wenn jemand am Prüfstand steht.</span></div>
+
+</main>
+</body>
+</html>
