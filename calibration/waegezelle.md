@@ -72,6 +72,18 @@ Genauigkeit der Zelle selbst (Linearität, Hysterese) ist darin **nicht** enthal
 
 **Nicht belegt:** Linearität, Hysterese und Kriechen sind nicht gemessen, weil nur ein Punkt vorliegt. Das Datenblatt der Zelle (typisch 0,03 bis 0,05 % vom Endwert, also etwa ±0,06 bis 0,1 N bei 20 kg) ist nicht geprüft. Die Genauigkeit über den ganzen Bereich ist deshalb **nicht** durch diese Messung bewiesen. Belegt ist nur das Rauschen (±0,004 N bei 3σ) und, dass die Kalibrierung selbst auf ±0,043 % (±1 g) bis ±0,085 % (±2 g) genau ist, sofern die Waage das hält. Bei 23,1 N stimmt die Anzeige per Definition mit der Masse überein (Kalibrierpunkt, keine unabhängige Kontrolle).
 
+## Kontrollmessung nach dem Umbau (2026-12-10)
+
+Nach einem Kurzschluss am ersten Arduino (12 V auf der 5-V-Schiene, Mega defekt) wurde ein Elegoo Uno R3 (ATmega328P) angeschlossen. HX711 und Zelle blieben unverändert. Prüfstand von Hand gehalten (nicht an der Wand), 2356 g aufgehängt, `LoadCellTest`, je ca. 14 s:
+
+| | Mittelwert (Counts) | σ |
+| --- | --- | --- |
+| mit 2356 g | −321 827 | 269 (von Hand gehalten) |
+| ohne Last | −70 815 | 31 |
+| Differenz | −251 012 | |
+
+Mit −10 863,1 Counts/N: **23,107 N = 2356,2 g**, Abweichung +0,2 g (0,01 %, Messunsicherheit der Aufnahme etwa ±0,2 g). Der Faktor gilt also unverändert mit dem Uno und nach dem Unfall. Es ist dieselbe Masse wie bei der Kalibrierung: Das prüft nur, dass sich nichts verschoben hat, nicht die Linearität. Das Rauschen von Hand gehalten (σ 269 Counts) ist rund 7-mal größer als im ruhigen Aufbau (37 Counts).
+
 ## Grenzen
 
 - Nur **ein** Messpunkt (23,1 N). Linearität, Kriechen und Hysterese sind nicht geprüft. Vor ernsten Messungen: weitere Massen (zum Beispiel 0,5 / 1 / 2 kg), Belasten und Entlasten, eine Kontrollmasse, die nicht in die Berechnung einging.

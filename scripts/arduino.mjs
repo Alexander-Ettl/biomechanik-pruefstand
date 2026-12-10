@@ -14,6 +14,7 @@
 //                                                  skriptbare Sitzung (für Agents): Texte senden, Ausgabe fortlaufend ausgeben
 //
 // Optional: --port COM5 oder --port /dev/ttyACM0, wenn mehrere Boards hängen.
+// Board: Mega 2560 oder Uno R3 werden am Port erkannt; ohne Arduino gilt Mega (--board uno|mega erzwingt).
 
 import { spawn, spawnSync } from 'node:child_process';
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
@@ -25,7 +26,14 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const isWin = platform() === 'win32';
 const toolDir = join(root, '.tools');
 const cliPath = join(toolDir, isWin ? 'arduino-cli.exe' : 'arduino-cli');
-const BOARD = 'arduino:avr:mega:cpu=atmega2560';
+// Unterstützte Boards. Beim Hochladen wird das Board des erkannten Ports genommen, sonst Mega (oder --board uno|mega).
+const BOARDS = {
+  mega: { fqbn: 'arduino:avr:mega:cpu=atmega2560', prefix: 'arduino:avr:mega', editor: { board: 'arduino:avr:mega', configuration: 'cpu=atmega2560' } },
+  uno: { fqbn: 'arduino:avr:uno', prefix: 'arduino:avr:uno', editor: { board: 'arduino:avr:uno', configuration: undefined } },
+};
+let boardKey = 'mega';
+const BOARD_GET = () => BOARDS[boardKey].fqbn;
+const buildDir = (name) => join(root, '.build', boardKey, name);
 
 // --- Versionen kommen aus arduino-deps.txt (eine Stelle für alle Rechner) ---
 function readDeps() {
@@ -120,7 +128,11 @@ function syncEditorConfig({ quiet = false } = {}) {
   cfg.output ??= '.build';
   if (existsSync(cliPath)) {
     const { mega } = detect();
-    if (mega.length === 1) cfg.port = mega[0].port.address;
+    if (mega.length === 1) {
+      cfg.port = mega[0].port.address;
+      cfg.board = BOARDS[boardKey].editor.board;
+      if (BOARDS[boardKey].editor.configuration) cfg.configuration = BOARDS[boardKey].editor.configuration; else delete cfg.configuration;
+    }
   }
   if (JSON.stringify(cfg) !== before) {
     mkdirSync(dirname(file), { recursive: true });
@@ -134,8 +146,11 @@ function detect(portArg) {
   if (r.status !== 0) die(`board list fehlgeschlagen: ${r.stderr}`);
   const list = JSON.parse(r.stdout).detected_ports ?? [];
   const serial = list.filter((p) => p.port.protocol === 'serial');
-  const mega = serial.filter((p) => p.matching_boards?.some((b) => b.fqbn?.startsWith('arduino:avr:mega')));
-  return { serial, mega, chosen: portArg ? serial.find((p) => p.port.address === portArg) : mega.length === 1 ? mega[0] : undefined };
+  const mega = serial.filter((p) => p.matching_boards?.some((b) => Object.values(BOARDS).some((x) => b.fqbn?.startsWith(x.prefix))));
+  const chosen = portArg ? serial.find((p) => p.port.address === portArg) : mega.length === 1 ? mega[0] : undefined;
+  const key = chosen && Object.keys(BOARDS).find((k) => chosen.matching_boards?.some((b) => b.fqbn?.startsWith(BOARDS[k].prefix)));
+  if (key && !boardOverride) boardKey = key;
+  return { serial, mega, chosen };
 }
 
 function ports(portArg) {
@@ -148,11 +163,11 @@ function ports(portArg) {
   }
   if (chosen) {
     const name = chosen.matching_boards?.[0]?.name ?? 'Gerät';
-    console.log(`\nArduino erkannt: ${name} an ${chosen.port.address}`);
+    console.log(`\nArduino erkannt: ${name} an ${chosen.port.address} (Board ${boardKey})`);
   } else if (mega.length > 1) {
-    die('Mehrere Arduino Mega gefunden. Mit --port angeben.');
+    die('Mehrere Arduinos (Mega/Uno) gefunden. Mit --port angeben.');
   } else {
-    console.log('\nKein Arduino Mega erkannt.');
+    console.log('\nKein Arduino Mega oder Uno erkannt.');
   }
   return chosen;
 }
@@ -195,8 +210,8 @@ function compile(name) {
   needCli();
   const names = name === 'all' ? readdirSync(join(root, 'firmware')) : [name];
   for (const n of names) {
-    console.log(`\n== Kompiliere ${n}`);
-    const r = run(['compile', '--fqbn', BOARD, '--build-path', join(root, '.build', n), sketchDir(n)]);
+    console.log(`\n== Kompiliere ${n} (${boardKey})`);
+    const r = run(['compile', '--fqbn', BOARD_GET(), '--build-path', buildDir(n), sketchDir(n)]);
     if (r.status !== 0) die(`${n} lässt sich nicht kompilieren.`);
   }
 }
@@ -216,7 +231,7 @@ function upload(name, portArg) {
   requirePortFree(port);
   compile(name);
   console.log(`\n== Lade ${name} auf ${port} hoch`);
-  const r = run(['upload', '--fqbn', BOARD, '--port', port, '--input-dir', join(root, '.build', name), sketchDir(name)], { timeout: 90000 });
+  const r = run(['upload', '--fqbn', BOARD_GET(), '--port', port, '--input-dir', buildDir(name), sketchDir(name)], { timeout: 90000 });
   if (r.timedOut) {
     killAvrdude();
     die(`Upload nach 90 s abgebrochen: ${port} ist vermutlich belegt. Serial Monitor in VS Code (Stecker/X-Symbol unten) und andere Programme schließen, dann erneut.`);
@@ -379,6 +394,12 @@ Wenn alles stimmt: node scripts/arduino.mjs selftest --confirm`);
 const [cmd, ...rest] = process.argv.slice(2);
 const pi = rest.indexOf('--port');
 const portArg = pi >= 0 ? rest.splice(pi, 2)[1] : undefined;
+const bi = rest.indexOf('--board');
+const boardOverride = bi >= 0 ? rest.splice(bi, 2)[1] : undefined;
+if (boardOverride) {
+  if (!BOARDS[boardOverride]) die(`Unbekanntes Board "${boardOverride}". Möglich: ${Object.keys(BOARDS).join(', ')}.`);
+  boardKey = boardOverride;
+}
 
 switch (cmd) {
   case 'setup': await setup(); break;
