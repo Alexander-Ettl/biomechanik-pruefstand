@@ -16,8 +16,13 @@ const unsigned long SENSOR_TIMEOUT_MS = 350;
 
 // Set mm/pulse after the unloaded rail test. Set both force values for band tests.
 const float MM_PER_PULSE = 0.0f;
-constexpr float COUNTS_PER_NEWTON = 0.0f;
-constexpr float FORCE_LIMIT_N = 0.0f;
+// Calibrated 2026-12-10 with 2356 g (23.1 N), single point, see calibration/waegezelle.md.
+constexpr float COUNTS_PER_NEWTON = -10863.1f;
+// Stop threshold in N. Keep it inside the calibrated range (< 23 N). Zero disables force mode.
+constexpr float FORCE_LIMIT_N = 20.0f;
+// Measured noise (1 sigma, with 2356 g hanging) of a single reading and of the 16-sample mean, in counts.
+constexpr float NOISE_COUNTS = 37.1f;
+constexpr float NOISE_COUNTS_MEAN16 = 15.6f;
 static_assert(MIN_PULSES <= 0 && MAX_PULSES >= 0, "Window must include origin");
 static_assert((COUNTS_PER_NEWTON == 0) == (FORCE_LIMIT_N == 0) &&
               FORCE_LIMIT_N >= 0, "Configure force scale and limit together");
@@ -148,6 +153,10 @@ void setup() {
   Serial.begin(115200);
   Serial.println(F("BenchRig: r read, z unloaded tare, a arm, +/- jog, ! stop"));
   Serial.println(F("ms,commanded_pulses,commanded_mm,mean_raw_counts,force_N"));
+  if (FORCE_MODE) {
+    Serial.print(F("# force noise 1 sigma of mean (N): "));
+    Serial.println(NOISE_COUNTS_MEAN16 / fabsf(COUNTS_PER_NEWTON), 4);
+  }
 }
 
 void loop() {

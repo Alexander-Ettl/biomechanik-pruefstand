@@ -2,7 +2,7 @@
 
 Open the [illustrated bench guide](Bench-Guide.html) for the wiring sequence and USB‑C power checks.
 
-The Bauteilliste (shared workbook, lives in the course OneDrive) lists the parts. Rows 2–6 of `Bauteile` list the 20 kg bar load cell (80.5 × 12.7 × 12.7 mm), HX711, StepperOnline 17HS24-0644S, A4988, and a linear actuator with 98 mm listed travel. Record confirmed hardware changes in the shared workbook. Keep measured calibration values and the rail reference with the experiment.
+The Bauteilliste (shared workbook, lives in the course OneDrive) lists the parts. Rows 2–6 of `Bauteile` list the 20 kg bar load cell (80.5 × 12.7 × 12.7 mm), HX711, StepperOnline 17HS24-0644S, A4988, and a linear actuator with 98 mm listed travel. Record confirmed hardware changes in the shared workbook. Measured calibration values are in `calibration/`. Keep the rail reference with the experiment.
 
 ## First checks on the Mega 2560
 
@@ -19,7 +19,7 @@ The standalone MotorJogTest bounds commanded travel to eight pulses either side 
 
 ### Bench status
 
-- **Load cell:** The HX711 produces plausible raw readings on the Mega. Calibration in newtons is pending.
+- **Load cell:** The HX711 produces plausible raw readings on the Mega. Calibrated in newtons on 2026-12-10 (single point, 2356 g): `COUNTS_PER_NEWTON` = −10863.1, noise σ = 0.0014 N for the 16-sample mean (unloaded and loaded). Values, limits and raw data are in [`calibration/waegezelle.md`](../calibration/waegezelle.md). BenchRig carries these values with `FORCE_LIMIT_N` = 20 N. Add more reference masses before serious measurements.
 - **Motor:** Both jog directions moved the shaft after RESET and SLEEP were tied to the driver's 3.3 V VDD. Measure carriage travel per pulse and record which command pulls away from the cell.
 - **Noise:** The motor made an annoying sound during the short jogs. The cause is unconfirmed. Revisit the current limit, speed, microstepping, and mechanical mounting after the basic checks. Repeat travel calibration if the microstep setting changes.
 

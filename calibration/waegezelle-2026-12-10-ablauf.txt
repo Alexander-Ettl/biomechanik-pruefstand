@@ -1,0 +1,14 @@
+SCHRITT 1: Tara. Zelle muss UNBELASTET sein.
+Tara: Waegezelle unbelastet lassen ...
+Tara fertig. Nullpunkt (Counts): -71324, Rauschen (Spanne): 102
+JETZT LAST AUFLEGEN
+Last erkannt. Nicht beruehren, Pendeln abwarten ...
+Messe, Gewicht nicht beruehren ...
+Rohwert (nach Tara): -250986
+Rauschen (Spanne): 165
+Counts pro Gramm: -106.5307
+BenchRig COUNTS_PER_NEWTON: -10863.1083
+JETZT LAST ENTFERNEN
+Last entfernt. Pruefe Rueckkehr zum Nullpunkt ...
+Nullpunkt-Abweichung: -78 Counts = 0.7 g
+FERTIG. Faktor oben notieren, 'm' fuer Kontrollmessung.
