@@ -45,9 +45,32 @@ Für einen einzelnen Messwert ohne Mittelung: σ = 0,0034 N, 3σ = 0,010 N (0,04
 
 Der Fehler ist absolut ungefähr konstant. Je kleiner die Kraft, desto größer der Prozentwert.
 
-Kalibrierfaktor: Tara und Lastwert haben je ±15,6 Counts, daraus folgt etwa ±22 Counts auf 250 986, also ±0,009 % (1σ). Dazu kommt die Unsicherheit der Masse. Wie genau die 2356 g gewogen wurden, ist hier nicht dokumentiert. Bei ±1 g (Küchenwaage) wären es ±0,04 %.
+Kalibrierfaktor: Tara und Lastwert haben je ±15,6 Counts, daraus folgt etwa ±22 Counts auf 250 986, also ±0,009 % (1σ).
 
-**Nicht belegt:** Linearität, Hysterese und Kriechen sind nicht gemessen, weil nur ein Punkt vorliegt. Das Datenblatt der Zelle (typisch 0,03 bis 0,05 % vom Endwert, also etwa ±0,06 bis 0,1 N bei 20 kg) ist nicht geprüft. Die Genauigkeit über den ganzen Bereich ist deshalb **nicht** durch diese Messung bewiesen. Belegt ist nur: Bei 23,1 N stimmt die Anzeige mit der Masse überein (Kalibrierpunkt, daher keine unabhängige Kontrolle), und das Rauschen liegt bei ±0,004 N (3σ).
+Dazu kommt die Unsicherheit der Masse. Gewogen wurde mit der **Amazon Basics Digital Kitchen Scale (B06X9NQ8GX, EK3211)**. Anleitung und Produktseiten nennen Bereich 5000 g, Anzeige in 1-g-Schritten (Rundung ±0,5 g) und eine Mindestlast von 2 g. **Eine Toleranz des Herstellers ist nirgends angegeben.** Die Waage ist nicht geprüft. Deshalb werden zwei Annahmen gerechnet:
+
+| Annahme für die Masse (2356 g) | Fehler der Masse | Kalibrierfaktor gesamt |
+| --- | --- | --- |
+| ±1 g (optimistisch, Schätzung des Bedieners) | ±0,042 % | ±0,043 % |
+| **±2 g (vorsichtig, als Referenz verwendet)** | ±0,085 % | **±0,085 %** |
+
+Der Masse-Fehler wirkt als Verstärkungsfehler: Er wächst proportional mit der Kraft.
+
+**Gesamtunsicherheit** einer Kraftmessung bei Kraft F (Worst-Case-Summe aus Kalibrierung und Rauschen 0,0042 N):
+
+| Kraft F | ± absolut (±1 g) | ± absolut (±2 g, Referenz) | ± in % von F (±2 g) |
+| --- | --- | --- | --- |
+| 23,1 N | 0,014 N | 0,024 N | 0,10 % |
+| 10 N | 0,0085 N | 0,013 N | 0,13 % |
+| 5 N | 0,0064 N | 0,0085 N | 0,17 % |
+| 1 N | 0,0046 N | 0,0051 N | 0,51 % |
+| 0,1 N | 0,0042 N | 0,0043 N | 4,3 % |
+
+Formel (±2 g): `± (0,085 % · F + 0,0042 N)`. Der Wert ist eine Obergrenze unter Annahme. Er wird belastbar, wenn die Masse gegen eine Referenz geprüft ist.
+
+Genauigkeit der Zelle selbst (Linearität, Hysterese) ist darin **nicht** enthalten.
+
+**Nicht belegt:** Linearität, Hysterese und Kriechen sind nicht gemessen, weil nur ein Punkt vorliegt. Das Datenblatt der Zelle (typisch 0,03 bis 0,05 % vom Endwert, also etwa ±0,06 bis 0,1 N bei 20 kg) ist nicht geprüft. Die Genauigkeit über den ganzen Bereich ist deshalb **nicht** durch diese Messung bewiesen. Belegt ist nur das Rauschen (±0,004 N bei 3σ) und, dass die Kalibrierung selbst auf ±0,043 % (±1 g) bis ±0,085 % (±2 g) genau ist, sofern die Waage das hält. Bei 23,1 N stimmt die Anzeige per Definition mit der Masse überein (Kalibrierpunkt, keine unabhängige Kontrolle).
 
 ## Grenzen
 
