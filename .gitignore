@@ -8,3 +8,5 @@ node_modules/
 *.hex
 *.elf
 *.log
+# Link auf die Kursunterlagen (OneDrive/Nextcloud), pro Rechner
+/Unterlagen

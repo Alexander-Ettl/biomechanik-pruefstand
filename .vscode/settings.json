@@ -4,5 +4,6 @@
   "arduino.followActiveEditorSketch": true,
   "arduino.defaultSerialMonitorBaudRate": 115200,
   "arduino.clearOutputOnBuild": true,
+  "arduino.analyzingSketchFocusOutput": false,
   "files.eol": "\n"
 }

@@ -16,6 +16,9 @@ Alles läuft über ein Node-Skript ohne Zusatzpakete. Keine Arduino IDE, kein Pl
 | Kompilieren | `node scripts/arduino.mjs compile <Sketch>` oder `compile all` |
 | Hochladen (Port automatisch) | `node scripts/arduino.mjs upload <Sketch>` |
 | Serielle Ausgabe | `node scripts/arduino.mjs monitor` (115200 Baud, blockiert, nur kurz nutzen) |
+| Serielle Sitzung für Agents | `node scripts/arduino.mjs serial --send "r" --until "Regex" --timeout 15000` (Texte senden, Ausgabe läuft fortlaufend, endet bei Muster oder Zeitlimit) |
+
+**Serieller Port:** Der Arduino-Port kann nur ein Programm halten. Agents lesen und senden selbst über `serial`, deshalb den Serial Monitor in VS Code nicht öffnen. Ist er offen, melden `upload`, `monitor` und `serial` den Halter (Name, PID); der Nutzer klickt „Stop Monitoring“. Prozesse des Editors nie beenden. Der Mega startet beim Öffnen des Ports neu, Sketches dürfen sich also nicht auf RAM-Zustand aus früheren Sitzungen verlassen. `serial` in langen Abläufen mit `run_in_background` starten und die Ausgabedatei mitlesen.
 
 Sketches liegen in `firmware/<Name>/<Name>.ino`, der Ordner heißt wie die Datei. Bei mehreren Boards `--port COM5` bzw. `--port /dev/ttyACM0` anhängen. In PowerShell Befehle mit `;` statt `&&` verketten.
 

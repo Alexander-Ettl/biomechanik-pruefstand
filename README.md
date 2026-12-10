@@ -26,6 +26,9 @@ node scripts/arduino.mjs doctor
 
 **Pfad:** Klone das Repository nach `C:\Dev` (Windows) bzw. `~/dev` (Linux), nicht in OneDrive oder Nextcloud.
 
+**Kursunterlagen (optional):** Wer die Unterlagen aus OneDrive/Nextcloud im selben Fenster haben will, legt im Repo-Ordner einen Link namens `Unterlagen` an. Er ist per `.gitignore` ausgeschlossen und landet nicht auf GitHub.
+Linux: `ln -s "<Pfad zum BM-Ordner>" Unterlagen`. Windows (PowerShell): `New-Item -ItemType Junction -Path Unterlagen -Target "<Pfad zum BM-Ordner>"`.
+
 **Nur Linux:** Damit der Upload Zugriff auf den Port hat, einmalig `sudo usermod -aG dialout $USER` ausführen und danach den Rechner neu starten (Abmelden reicht oft nicht).
 
 ## In VS Code

@@ -10,6 +10,8 @@
 //   node scripts/arduino.mjs selftest [--confirm]  Blink hochladen und prüfen; --confirm schaltet die übrigen Sketches frei
 //   node scripts/arduino.mjs sync                  Port und Board für die VS-Code-Erweiterung eintragen
 //   node scripts/arduino.mjs monitor [Baud]        serielle Ausgabe lesen (Standard 115200)
+//   node scripts/arduino.mjs serial [--send Text]... [--until Regex] [--timeout ms]
+//                                                  skriptbare Sitzung (für Agents): Texte senden, Ausgabe fortlaufend ausgeben
 //
 // Optional: --port COM5 oder --port /dev/ttyACM0, wenn mehrere Boards hängen.
 
@@ -155,6 +157,31 @@ function ports(portArg) {
   return chosen;
 }
 
+// Wer hält den Port gerade? Auf Linux/macOS per fuser/lsof, auf Windows nicht prüfbar.
+function portHolders(port) {
+  if (isWin) return [];
+  const pids = new Set();
+  const f = spawnSync('fuser', [port], { encoding: 'utf8' });
+  for (const m of `${f.stdout ?? ''} ${f.stderr ?? ''}`.matchAll(/\b(\d+)\b/g)) pids.add(m[1]);
+  if (f.error) {
+    const l = spawnSync('lsof', ['-t', port], { encoding: 'utf8' });
+    for (const m of (l.stdout ?? '').matchAll(/\d+/g)) pids.add(m[0]);
+  }
+  pids.delete(String(process.pid));
+  return [...pids].map((pid) => {
+    const c = spawnSync('ps', ['-o', 'comm=', '-p', pid], { encoding: 'utf8' }).stdout.trim();
+    return { pid, name: c || '?' };
+  });
+}
+
+function requirePortFree(port) {
+  const holders = portHolders(port);
+  if (!holders.length) return;
+  const list = holders.map((h) => `${h.name} (PID ${h.pid})`).join(', ');
+  const editor = holders.some((h) => /^(code|codium|electron|antigravity)/i.test(h.name));
+  die(`${port} ist belegt von ${list}.${editor ? ' Das ist vermutlich der Serial Monitor im Editor: im Monitor-Panel "Stop Monitoring" klicken (oder Panel schließen) und nicht neu öffnen.' : ' Programm beenden, dann erneut.'}`);
+}
+
 function sketchDir(name) {
   const dir = join(root, 'firmware', name);
   if (!existsSync(join(dir, `${name}.ino`))) {
@@ -186,6 +213,7 @@ function upload(name, portArg) {
       die(`Kein Zugriff auf ${port}. Einmalig: sudo usermod -aG dialout $USER, danach ab- und anmelden.`);
     }
   }
+  requirePortFree(port);
   compile(name);
   console.log(`\n== Lade ${name} auf ${port} hoch`);
   const r = run(['upload', '--fqbn', BOARD, '--port', port, '--input-dir', join(root, '.build', name), sketchDir(name)], { timeout: 90000 });
@@ -201,6 +229,7 @@ function monitor(baud, portArg) {
   needCli();
   const chosen = ports(portArg);
   if (!chosen) die('Kein Arduino-Port gefunden.');
+  requirePortFree(chosen.port.address);
   run(['monitor', '--port', chosen.port.address, '--config', `baudrate=${baud}`]);
 }
 
@@ -275,6 +304,44 @@ function readSerial(port, ms, send, sendAfter) {
   });
 }
 
+// Skriptbare serielle Sitzung für Agents. Der Mega startet beim Öffnen des Ports neu, deshalb
+// wartet --send 2,5 s (Bootloader) und schickt dann jeden Text mit Zeilenende. Ausgabe läuft sofort durch.
+//   serial --send "r" --until "Rauschen" --timeout 15000
+async function serial(args, portArg) {
+  needCli();
+  const sends = [];
+  let until = null;
+  let timeout = 15000;
+  let boot = 2500;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--send') sends.push(args[++i] ?? '');
+    else if (args[i] === '--until') until = new RegExp(args[++i] ?? '', 'i');
+    else if (args[i] === '--timeout') timeout = Number(args[++i]);
+    else if (args[i] === '--boot') boot = Number(args[++i]);
+    else die(`serial: unbekannte Option ${args[i]}`);
+  }
+  const chosen = ports(portArg);
+  if (!chosen) die('Kein Arduino-Port gefunden.');
+  const port = chosen.port.address;
+  requirePortFree(port);
+  console.log(`== Serial ${port}, Zeitlimit ${timeout} ms${until ? `, Ende bei /${until.source}/` : ''}`);
+  await new Promise((done) => {
+    const p = spawn(cliPath, ['--no-color', 'monitor', '--port', port, '--config', 'baudrate=115200', '--quiet', '--raw'], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'] });
+    let buf = '';
+    let finished = false;
+    const finish = (why) => { if (finished) return; finished = true; console.log(`\n== Ende: ${why}`); p.kill(); };
+    p.stdout.on('data', (d) => {
+      process.stdout.write(d);
+      buf = (buf + d).slice(-4000);
+      if (until && until.test(buf)) setTimeout(() => finish('Muster gefunden'), 300);
+    });
+    p.on('close', () => done());
+    p.on('error', (e) => { console.error(e.message); done(); });
+    sends.forEach((text, i) => setTimeout(() => { try { p.stdin.write(`${text}\n`); } catch { /* beendet */ } }, boot + i * 600));
+    setTimeout(() => finish('Zeitlimit'), timeout);
+  });
+}
+
 async function selftest(portArg, confirm) {
   needCli();
   if (confirm) {
@@ -321,6 +388,7 @@ switch (cmd) {
   case 'upload': rest[0] ? upload(rest[0], portArg) : die('Sketch-Name angeben, z. B. LoadCellTest.'); break;
   case 'selftest': await selftest(portArg, rest.includes('--confirm')); break;
   case 'sync': if (existsSync(cliPath)) syncEditorConfig({ quiet: true }); break; // vor setup: nichts zu tun, kein Fehler
+  case 'serial': await serial(rest, portArg); break;
   case 'monitor': monitor(rest[0] ?? '115200', portArg); break;
   default:
     console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('//')).map((l) => l.slice(3)).join('\n'));
