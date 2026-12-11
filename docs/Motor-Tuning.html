@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motor-Tuning (A4988)</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --mute:#5c6670; --line:#d9dee4; --acc:#1463d6; --warn:#b42318; --ok:#157347; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12151a; --card:#1b2027; --ink:#e8ecf1; --mute:#9aa6b2; --line:#2e3640; --acc:#5b9dff; --warn:#ff6b5e; --ok:#4cc38a; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { position:sticky; top:0; z-index:5; display:flex; gap:12px; align-items:center; padding:10px 16px; background:var(--card); border-bottom:1px solid var(--line); }
+  header h1 { font-size:17px; margin:0; flex:1; }
+  #state { font-size:13px; color:var(--mute); }
+  #stop { background:var(--warn); color:#fff; border:0; border-radius:8px; padding:10px 22px; font-size:16px; font-weight:700; cursor:pointer; }
+  main { max-width:1100px; margin:0 auto; padding:16px; display:grid; gap:16px; grid-template-columns:repeat(auto-fit, minmax(440px, 1fr)); }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  section.wide { grid-column:1 / -1; }
+  h2 { font-size:15px; margin:0 0 10px; }
+  .warn { border-left:4px solid var(--warn); }
+  .row { display:grid; grid-template-columns:150px minmax(80px,1fr) 90px; gap:8px; align-items:center; margin:6px 0; }
+  .row.two { grid-template-columns:150px 1fr; }
+  .row label { color:var(--mute); }
+  input[type=range] { width:100%; }
+  input[type=number], select, input[type=text] { width:100%; padding:5px 7px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); font:inherit; }
+  button { font:inherit; padding:7px 12px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); cursor:pointer; }
+  button.main { background:var(--acc); color:#fff; border-color:var(--acc); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .btns { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
+  .muted { color:var(--mute); font-size:13px; }
+  .msg { min-height:1.4em; font-size:13px; }
+  .msg.err { color:var(--warn); } .msg.ok { color:var(--ok); }
+  canvas { width:100%; height:200px; background:#0c0f13; border-radius:8px; display:block; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:5px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  caption { text-align:left; font-weight:600; padding:5px 6px; }
+  tr.best td { background:rgba(76,195,138,.18); }
+  #log { height:170px; overflow:auto; background:#0c0f13; color:#cfe3ff; font:12px/1.35 ui-monospace, monospace; padding:8px; border-radius:8px; white-space:pre-wrap; }
+  .bar { height:14px; background:var(--acc); border-radius:3px; }
+  .bars td { padding:2px 6px; }
+  details { margin-top:8px; } summary { cursor:pointer; color:var(--mute); }
+  ol, ul { margin:6px 0 6px 20px; padding:0; }
+  .kv { display:flex; flex-wrap:wrap; gap:6px 18px; font-size:13px; }
+  .kv b { font-variant-numeric:tabular-nums; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Motor-Tuning (A4988)</h1>
+  <span id="state">nicht verbunden</span>
+  <button id="stop" title="Esc">STOPP</button>
+</header>
+<main>
+
+<section class="warn wide">
+  <b>Kein Endschalter.</b> Der Weg ist durch das Fenster (±<span id="winShow">?</span> Pulse um den Nullpunkt) begrenzt. Bänder und Last ab, Motorschalter in Reichweite, Platz auf beiden Seiten.
+  Stopp: Taste oben oder <kbd>Esc</kbd>. Schließt du diese Seite, hält der Server den Motor an.
+  <div class="kv" style="margin-top:6px">
+    <span>Position <b id="sPos">–</b> Pulse</span><span>Schritt <b id="sDeg">–</b>°</span>
+    <span>Zustand <b id="sBusy">–</b></span><span>Mikroschritt-Pins <b id="sMsPins">–</b></span>
+  </div>
+</section>
+
+<section>
+  <h2>Einstellungen</h2>
+  <div id="controls"></div>
+  <div class="row two"><label for="hold">Treiber im Stand</label>
+    <select id="hold"><option value="0">aus (kein Fiepen im Stand, kein Haltemoment)</option><option value="1">aktiv halten</option></select></div>
+  <div class="row two"><label for="inv">Richtung</label>
+    <select id="inv"><option value="0">normal</option><option value="1">umgekehrt</option></select></div>
+  <div class="row two"><label for="ms">Mikroschritt</label>
+    <select id="ms"><option>1</option><option>2</option><option>4</option><option>8</option><option>16</option></select></div>
+  <div class="muted" id="msHelp"></div>
+  <details><summary>Fenster (erlaubter Weg)</summary>
+    <div class="row"><label for="window">Fenster ±Pulse</label><input id="window" type="number" min="1" max="2000" value="400"><button id="winSet">setzen</button></div>
+    <div class="row two"><label></label><label class="muted"><input type="checkbox" id="winFree"> ohne Grenze (bis 1 000 000): <b>nur</b> bei vom Schlitten abgekoppeltem Motor</label></div>
+  </details>
+  <div class="msg" id="msg"></div>
+</section>
+
+<section>
+  <h2>Fahren</h2>
+  <div class="btns">
+    <button id="bBack">◀ zurück</button><button id="bFwd">vor ▶</button>
+    <button id="bGo" class="main">Hin und zurück</button><button id="bLoop">Dauerlauf</button>
+    <button id="bZero">Nullpunkt hier</button><button id="bStatus">Status</button>
+  </div>
+  <div class="muted">Dauerlauf endet nur mit Stopp. Jede Fahrt: Rampe hoch, Fahrfrequenz, Rampe runter.</div>
+  <h2 style="margin-top:14px">Sweep (Resonanzen finden)</h2>
+  <div class="row two"><label for="swF1">von (Pulse/s)</label><input id="swF1" type="number" value="100" min="10" required></div>
+  <div class="row two"><label for="swF2">bis (Pulse/s)</label><input id="swF2" type="number" value="800" min="10" required></div>
+  <div class="row two"><label for="swK">Schritte</label><input id="swK" type="number" value="12" min="2" max="200"></div>
+  <div class="btns"><button id="bSweep" class="main">Sweep starten</button></div>
+  <div class="msg muted" id="swHint" aria-live="polite"></div>
+</section>
+
+<section class="wide">
+  <h2>Mikrofon und Spektrum</h2>
+  <div class="btns">
+    <button id="bMic">Mikrofon starten</button>
+    <button id="bFloor" disabled>Hintergrund messen (3 s)</button>
+    <button id="bMeasure" disabled class="main">Jetzt messen (2 s)</button>
+  </div>
+  <canvas id="spec" width="1000" height="200"></canvas>
+  <div class="kv" style="margin-top:6px">
+    <span>lauteste Frequenz <b id="aPeak">–</b></span><span>Pegel <b id="aLevel">–</b></span><span>Hintergrund <b id="aFloor">–</b></span>
+  </div>
+  <div class="msg muted" id="micMsg">Der Arduino kann nicht hören. Das Mikrofon des Rechners (am besten nah am Motor, ein Handy-Mikro tut es auch) macht Einstellungen vergleichbar. Pegel sind relativ, nur untereinander vergleichen. Rauschunterdrückung wird abgeschaltet.</div>
+</section>
+
+<section class="wide" id="sweepBox" hidden>
+  <h2>Sweep-Ergebnis</h2>
+  <table class="bars" id="sweepTable"></table>
+  <div class="msg" id="sweepBest"></div>
+</section>
+
+<section class="wide" id="autoBox">
+  <h2>Auto-Tuning (vollautomatisch)</h2>
+  <div class="muted">Mikrofon neben den Motor legen, Schlitten in die Mitte, Bänder und Last ab. Motorschalter in Reichweite halten und den Lauf beobachten. Ein Klick startet die Hintergrundmessung, die Suche und die Wiederholungen. Die Seite übernimmt den besten Wert automatisch. Seite im Vordergrund lassen.</div>
+  <div class="row two"><label for="atF1">Frequenz von (Pulse/s)</label><input id="atF1" type="number" value="200" min="20" required></div>
+  <div class="row two"><label for="atF2">Frequenz bis (Pulse/s)</label><input id="atF2" type="number" value="800" min="20" required></div>
+  <div class="row two"><label for="atK">Anzahl Frequenzen</label><input id="atK" type="number" value="10" min="2" max="30"></div>
+  <div class="muted" style="margin:4px 0">Messgrenze für Auto-Tuning und Sweep: <b>bis <span id="tuningMax"></span> Pulse/s</b>. Darüber fuhr der Schlitten beim Test im Vollschritt kaum noch. Bei versetztem Mikrofon einen neuen Lauf starten.</div>
+  <div class="muted">Die Wertung kombiniert den A-bewerteten Pegel mit einem Zuschlag für ausgeprägte Pfeiftöne. Kleinere Werte sind besser.</div>
+  <div class="row two"><label for="atMin">Mindest-Geschwindigkeit (mm/s)</label><input id="atMin" type="number" value="0" min="0" step="0.5" title="Nur Einstellungen mit mindestens dieser Geschwindigkeit können gewinnen"></div>
+  <div class="row two"><label for="atA">Beschleunigungen</label><input id="atA" type="text" value="5000, 15000"></div>
+  <details><summary>weitere Optionen</summary>
+    <div class="row two"><label for="atN">Fahrstrecke max. (Pulse)</label><input id="atN" type="number" value="600" min="100" max="2000"></div>
+    <div class="row two"><label for="atT">Messdauer je Einstellung (s)</label><input id="atT" type="number" value="3" min="1" max="10"></div>
+    <div class="row two"><label for="atR">Wiederholungen der besten 3</label><input id="atR" type="number" value="2" min="0" max="5"></div>
+    <div class="row two"><label></label><label class="muted"><input type="checkbox" id="atRefine" checked> um die besten Frequenzen herum verfeinern</label></div>
+    <div class="row two"><label></label><label class="muted"><input type="checkbox" id="atIdle" checked> Stand-Fiepen messen (Treiber aktiv oder aus)</label></div>
+  </details>
+  <div class="btns"><button id="bAuto" class="main">Auto-Tuning starten</button><button id="bAutoStop" disabled>Abbrechen</button><button id="bHome">Zum Nullpunkt fahren</button></div>
+  <div class="msg" id="atMsg" aria-live="polite"></div>
+  <table id="atTable"></table>
+  <div class="msg" id="atBest"></div>
+  <div id="atSpectrumBox" hidden>
+    <h3>Spektrum der besten Einstellung</h3>
+    <canvas id="atSpectrum" width="1000" height="200" role="img" aria-label="Frequenzspektrum von Fahrt und Hintergrund, A-bewertet"></canvas>
+    <div class="muted">Blau = Fahrt · Grau = Hintergrund · Gelb = auffälligster Pfeifton, falls erkannt</div>
+  </div>
+</section>
+
+<section class="wide">
+  <h2>Messprotokoll</h2>
+  <div class="row" style="grid-template-columns:150px 1fr 120px"><label for="note">Notiz</label><input id="note" type="text" placeholder="zum Beispiel: Hören: leise bei 1/16"><button id="bSave">Messung sichern</button></div>
+  <table id="results"></table>
+  <div class="btns"><button id="bCsv">Als CSV laden</button><button id="bClear">Protokoll leeren</button></div>
+</section>
+
+<section class="wide">
+  <h2>Anleitung</h2>
+  <ol>
+    <li><b>Treiber und Motor ruhen:</b> Fahre „Hin und zurück“ bei verschiedenen <b>Fahrfrequenzen</b> und höre. Notiere, wo er heult. Der <b>Sweep</b> macht das automatisch, wenn das Mikrofon läuft.</li>
+    <li><b>Frequenz meiden:</b> Eine Frequenz mit hohem Pegel ist eine Resonanz. Eine etwas andere Frequenz ist oft deutlich leiser.</li>
+    <li><b>Rampe:</b> Eine sanfte Beschleunigung (zum Beispiel 2000 bis 5000) macht Start und Stopp leiser.</li>
+    <li><b>Mikroschritt:</b> Höhere Teilung (1/8, 1/16) ist deutlich leiser. Sie muss am Treiber (<code>MS1/2/3</code> auf 5 V) eingestellt sein. Sind die Pins nicht am Arduino, trage den Wert hier nur ein, damit die Winkel stimmen.</li>
+    <li><b>Im Stand:</b> „Treiber im Stand aus“ beseitigt das Fiepen im Stillstand. Der Motor hält dann aber nichts mehr fest.</li>
+    <li><b>Strom:</b> Weniger Strom (Vref am Poti) ist leiser, aber schwächer. Nur so weit absenken, dass der Motor nie Schritte verliert.</li>
+  </ol>
+  <div class="muted">Grenze: Die Chopper-Frequenz und der Zerfallsmodus des A4988 sind fest und per Programm nicht einstellbar. Ein Rest-Fiepen bleibt. Ein TMC2208/TMC2209 ist deutlich leiser.</div>
+</section>
+
+<section class="wide">
+  <h2>Protokoll</h2>
+  <div id="log"></div>
+  <div class="row" style="grid-template-columns:1fr 100px"><input id="cmdLine" type="text" placeholder="Befehl, zum Beispiel: f 800" autocomplete="off"><button id="cmdSend">senden</button></div>
+</section>
+</main>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const DEMO = params.has('demo');
+const TOKEN = params.get('t') || '';
+const TUNING_MAX = 800;
+const inTuningRange = (f) => Number.isFinite(f) && f <= TUNING_MAX;
+for (const id of ['swF1', 'swF2', 'atF1', 'atF2']) $(id).max = TUNING_MAX;
+$('tuningMax').textContent = TUNING_MAX;
+
+// ---------- Verbindung ----------
+class BridgeTransport {
+  constructor(onLine, onState) {
+    this.es = new EventSource(`/events?t=${encodeURIComponent(TOKEN)}`);
+    this.es.onopen = () => onState('verbunden');
+    this.es.onerror = () => onState('Verbindung unterbrochen');
+    this.es.onmessage = (e) => onLine(JSON.parse(e.data));
+  }
+  send(line) { return fetch(`/send?t=${encodeURIComponent(TOKEN)}`, { method: 'POST', body: line }).then((r) => { if (!r.ok) throw new Error(`Befehl abgelehnt (${r.status})`); }); }
+}
+
+// Nachbildung der Firmware zum Ausprobieren ohne Arduino.
+class DemoTransport {
+  constructor(onLine, onState) {
+    this.onLine = onLine; this.t = null;
+    this.s = { f: 800, a: 4000, v0: 100, n: 200, pause: 300, ms: 1, mspins: 0, hold: 0, inv: 0, window: 400, free: 0, pos: 0, busy: 0 };
+    setTimeout(() => { onState('Demo (ohne Arduino)'); onLine('MotorTune bereit (Demo).'); this.status(); }, 50);
+  }
+  status() { const s = this.s; this.onLine(`STATUS f=${s.f} a=${s.a} v0=${s.v0} n=${s.n} pause=${s.pause} ms=${s.ms} mspins=${s.mspins} hold=${s.hold} inv=${s.inv} window=${s.window} free=${s.free} pos=${s.pos} busy=${s.busy} deg=${(1.8 / s.ms).toFixed(4)}`); }
+  async send(line) {
+    const [c, a1, a2, a3] = line.trim().split(/\s+/); const s = this.s;
+    if (c === 'x' || c === '!') { clearTimeout(this.t); s.busy = 0; this.onLine(`STOP operator pos=${s.pos}`); return; }
+    if (c === 'status') return this.status();
+    if (s.busy) return this.onLine('ERR busy: erst x senden');
+    if (['f', 'a', 'v0', 'n', 'pause', 'ms', 'hold', 'inv'].includes(c)) { s[c] = Number(a1); return this.onLine(`OK ${c}`); }
+    if (c === 'window') { s.window = Number(a1); s.free = a2 === 'free' ? 1 : 0; return this.onLine('OK window'); }
+    if (c === 'zero') { s.pos = 0; return this.onLine('OK zero'); }
+    if (c === 'e') { s.hold = 1; return this.onLine('OK hold: Treiber aktiv'); }
+    if (c === 'd') { s.hold = 0; return this.onLine('OK hold: Treiber aus'); }
+    const leg = (dir, f, done) => {
+      const ms = Math.round((s.n / f) * 1000 + 40);
+      this.t = setTimeout(() => { s.pos += dir * s.n; this.onLine(`LEG dir=${dir > 0 ? '+' : '-'} pulses=${s.n} ms=${ms} pps=${Math.round(s.n * 1000 / ms)} peak=${Math.round(f)} pos=${s.pos}`); done(); }, Math.min(ms, 600));
+    };
+    const go = (f, done) => leg(1, f, () => { this.t = setTimeout(() => leg(-1, f, () => { this.t = setTimeout(done, 60); }), 60); });
+    if (c === 'fwd' || c === 'back') { s.busy = 1; leg(c === 'fwd' ? 1 : -1, s.f, () => { s.busy = 0; this.onLine(`DONE cycles=1 pos=${s.pos}`); }); return; }
+    if (c === 'go') { s.busy = 1; go(s.f, () => { s.busy = 0; this.onLine(`DONE cycles=1 pos=${s.pos}`); }); return; }
+    if (c === 'loop') { s.busy = 1; let k = 0; const again = () => go(s.f, () => { k++; this.onLine(`CYCLE ${k}`); again(); }); again(); return; }
+    if (c === 'sweep') {
+      const f1 = Number(a1), f2 = Number(a2), k = Number(a3); let i = 0; s.busy = 1;
+      const nxt = () => {
+        if (i >= k) { s.busy = 0; return this.onLine(`DONE cycles=${k} pos=${s.pos}`); }
+        const f = f1 + (f2 - f1) * (k > 1 ? i / (k - 1) : 0); this.onLine(`SWEEP k=${i + 1} of=${k} f=${Math.round(f)}`); i++; go(f, nxt);
+      };
+      nxt(); return;
+    }
+    this.onLine('ERR unbekannter Befehl');
+  }
+}
+
+// ---------- Einstellungen ----------
+const CONTROLS = [
+  { id: 'f', label: 'Fahrfrequenz (Pulse/s)', min: 10, max: 3000, step: 10 },
+  { id: 'a', label: 'Beschleunigung (Pulse/s²)', min: 0, max: 50000, step: 250 },
+  { id: 'v0', label: 'Startfrequenz (Pulse/s)', min: 10, max: 3000, step: 10 },
+  { id: 'n', label: 'Länge einer Fahrt (Pulse)', min: 1, max: 2000, step: 1 },
+  { id: 'pause', label: 'Pause (ms)', min: 0, max: 5000, step: 50 },
+];
+const st = {}; // letzter STATUS vom Arduino
+const box = $('controls');
+for (const c of CONTROLS) {
+  const row = document.createElement('div'); row.className = 'row';
+  row.innerHTML = `<label for="${c.id}">${c.label}</label><input type="range" id="${c.id}-r" min="${c.min}" max="${c.max}" step="${c.step}"><input type="number" id="${c.id}" min="${c.min}" max="${c.max}">`;
+  box.appendChild(row);
+  const r = $(`${c.id}-r`), n = $(c.id);
+  r.addEventListener('input', () => { n.value = r.value; });
+  r.addEventListener('change', () => apply(c.id, r.value));
+  n.addEventListener('change', () => { r.value = n.value; apply(c.id, n.value); });
+}
+let transport;
+function apply(cmd, value) { send(`${cmd} ${value}`); }
+for (const id of ['hold', 'inv', 'ms']) $(id).addEventListener('change', (e) => apply(id, e.target.value));
+$('winSet').addEventListener('click', () => {
+  const free = $('winFree').checked;
+  if (free && !confirm('Ohne Grenze: Ist der Motor wirklich vom Schlitten abgekoppelt (frei drehende Welle)?')) return;
+  send(`window ${$('window').value}${free ? ' free' : ''}`);
+});
+
+function show(text, cls) { const m = $('msg'); m.textContent = text; m.className = `msg ${cls || ''}`; }
+function send(line) {
+  log(`> ${line}`);
+  return transport.send(line).catch((e) => show(e.message, 'err'));
+}
+function log(line) {
+  const el = $('log'); el.textContent += `${line}\n`;
+  const lines = el.textContent.split('\n'); if (lines.length > 400) el.textContent = lines.slice(-300).join('\n');
+  el.scrollTop = el.scrollHeight;
+}
+
+const waiters = [];
+function waitLine(re, ms = 4000) {
+  return new Promise((resolve, reject) => {
+    const w = { re, resolve, t: setTimeout(() => { const i = waiters.indexOf(w); if (i >= 0) waiters.splice(i, 1); reject(new Error(`Keine Antwort (${re})`)); }, ms) };
+    waiters.push(w);
+  });
+}
+// ---------- Antworten des Arduino ----------
+let sweepCur = null, sweepRes = [];
+function onLine(line) {
+  log(line);
+  for (const w of [...waiters]) if (w.re.test(line)) { clearTimeout(w.t); waiters.splice(waiters.indexOf(w), 1); w.resolve(line); }
+  if (line.startsWith('STATUS')) {
+    for (const [, k, v] of line.matchAll(/(\w+)=(\S+)/g)) st[k] = Number(v);
+    for (const c of CONTROLS) { const v = st[c.id]; if (v !== undefined) { $(c.id).value = v; $(`${c.id}-r`).value = v; } }
+    $('hold').value = st.hold; $('inv').value = st.inv; $('ms').value = st.ms; $('window').value = st.window; $('winFree').checked = !!st.free;
+    $('winShow').textContent = st.free ? 'unbegrenzt' : st.window;
+    $('sPos').textContent = st.pos; $('sDeg').textContent = st.deg; $('sBusy').textContent = st.busy ? 'fährt' : 'bereit';
+    $('sMsPins').textContent = st.mspins ? 'ja (Arduino stellt um)' : 'nein (am Treiber einstellen)';
+    $('msHelp').textContent = st.mspins ? '' : 'Der Wert ist nur eine Notiz für die Winkelangabe. Stelle den Mikroschritt am Treiber ein (MS1/2/3).';
+  } else if (line.startsWith('ERR')) show(line, 'err');
+  else if (line.startsWith('NOTE')) show(line, 'err');
+  else if (line.startsWith('OK')) show(line, 'ok');
+  else if (line.startsWith('SWEEP')) {
+    const m = line.match(/k=(\d+) of=(\d+) f=(\d+)/);
+    sweepCur = null;
+    if (m && inTuningRange(+m[3])) { sweepCur = { k: +m[1], n: +m[2], f: +m[3], level: -Infinity, hz: 0 }; sweepRes.push(sweepCur); renderSweep(); }
+  } else if (line.startsWith('LEG')) {
+    const m = line.match(/peak=(\d+)/); if (m && sweepCur) sweepCur.peak = +m[1];
+  } else if (line.startsWith('DONE') || line.startsWith('STOP')) { sweepCur = null; send('status'); renderSweep(true); }
+}
+
+// ---------- Tasten ----------
+function stopMotion() { auto.abort = true; return send('x'); }
+$('stop').addEventListener('click', stopMotion);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') stopMotion(); });
+$('bFwd').onclick = () => send('fwd'); $('bBack').onclick = () => send('back');
+$('bGo').onclick = () => send('go'); $('bLoop').onclick = () => send('loop');
+$('bZero').onclick = () => send('zero').then(() => send('status')); $('bStatus').onclick = () => send('status');
+$('bSweep').onclick = () => {
+  if (!$('swF1').reportValidity() || !$('swF2').reportValidity()) return;
+  const f1 = +$('swF1').value, f2 = +$('swF2').value, k = +$('swK').value;
+  sweepRes = []; $('sweepBox').hidden = false; renderSweep();
+  send(`sweep ${f1} ${f2} ${k}`);
+};
+$('cmdSend').onclick = () => { const v = $('cmdLine').value.trim(); if (v) { send(v); $('cmdLine').value = ''; } };
+$('cmdLine').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('cmdSend').click(); });
+function updateSweepHint() {
+  if (!$('swF1').validity.valid || !$('swF2').validity.valid) {
+    $('swHint').textContent = `Wähle Frequenzen zwischen 10 und ${TUNING_MAX} Pulse/s.`;
+    return;
+  }
+  const f = Math.max(+$('swF1').value, +$('swF2').value), n = +$('n').value || 200;
+  const t = (n / f).toFixed(2);
+  $('swHint').textContent = `Jede Fahrt dauert bei der höchsten Frequenz etwa ${t} s. Für eine Messung sollten es mindestens 0,5 s sein: Länge n erhöhen (Fenster beachten) und die Beschleunigung groß wählen (oder 0), sonst wird die Frequenz nicht erreicht.`;
+}
+for (const id of ['swF1', 'swF2', 'n']) $(id).addEventListener('input', updateSweepHint);
+
+// ---------- Mikrofon ----------
+const au = { ctx: null, an: null, db: null, floorDb: null, level: -120 };
+const LO = 200, HI = 8000;
+let microphoneStart;
+function startMicrophone() {
+  if (au.an) return Promise.resolve();
+  microphoneStart ??= openMicrophone().finally(() => { microphoneStart = null; });
+  return microphoneStart;
+}
+async function openMicrophone() {
+  if (DEMO) { startDemoAudio(); return; }
+  const ctx = new AudioContext();
+  try {
+    const resumed = ctx.resume();
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    await resumed;
+    au.ctx = ctx; au.an = ctx.createAnalyser(); au.an.fftSize = 8192; au.an.smoothingTimeConstant = 0.4;
+    ctx.createMediaStreamSource(stream).connect(au.an); au.db = new Float32Array(au.an.frequencyBinCount);
+    $('bMic').disabled = true; $('bFloor').disabled = false; $('bMeasure').disabled = false;
+    requestAnimationFrame(draw);
+  } catch (e) {
+    await ctx.close();
+    throw e;
+  }
+}
+$('bMic').onclick = async () => {
+  try { await startMicrophone(); } catch (e) {
+    $('micMsg').textContent = `Kein Mikrofon-Zugriff: ${e.message}`; $('micMsg').className = 'msg err';
+  }
+};
+function stats(db) {
+  const hz = au.ctx.sampleRate / au.an.fftSize; let sum = 0, cnt = 0, peak = -Infinity, pk = 0;
+  for (let k = Math.ceil(LO / hz); k <= Math.floor(HI / hz); k++) { sum += 10 ** (db[k] / 10); cnt++; if (db[k] > peak) { peak = db[k]; pk = k * hz; } }
+  return { level: 10 * Math.log10(sum / cnt), peakHz: pk, peakDb: peak };
+}
+function draw() {
+  au.an.getFloatFrequencyData(au.db);
+  const cv = $('spec'), g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  g.clearRect(0, 0, W, H);
+  const hz = au.ctx.sampleRate / au.an.fftSize, f0 = Math.log10(50), f1 = Math.log10(10000);
+  g.strokeStyle = '#2b3440'; g.fillStyle = '#7d8a99'; g.font = '11px sans-serif';
+  for (const f of [100, 200, 500, 1000, 2000, 5000, 10000]) { const x = (Math.log10(f) - f0) / (f1 - f0) * W; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); g.fillText(f >= 1000 ? `${f / 1000}k` : f, x + 3, H - 4); }
+  g.strokeStyle = '#4da3ff'; g.beginPath();
+  for (let k = 1; k < au.db.length; k++) {
+    const f = k * hz; if (f < 50 || f > 10000) continue;
+    const x = (Math.log10(f) - f0) / (f1 - f0) * W, y = H - Math.max(0, Math.min(1, (au.db[k] + 110) / 80)) * H;
+    k === 1 ? g.moveTo(x, y) : g.lineTo(x, y);
+  }
+  g.stroke();
+  const s = stats(au.db); au.level = s.level;
+  $('aPeak').textContent = `${s.peakHz.toFixed(0)} Hz`; $('aLevel').textContent = `${rel(s.level).toFixed(1)} dB`;
+  $('aFloor').textContent = au.floorDb === null ? 'nicht gemessen' : 'gemessen';
+  if (sweepCur) { const r = rel(s.level); if (r > sweepCur.level) { sweepCur.level = r; sweepCur.hz = s.peakHz; } }
+  requestAnimationFrame(draw);
+}
+const rel = (db) => (au.floorDb === null ? db : db - au.floorDb); // dB über Hintergrund
+function collect(sec) {
+  return new Promise((res) => {
+    const acc = []; const end = performance.now() + sec * 1000;
+    const tick = () => { acc.push(stats(au.db)); performance.now() < end ? requestAnimationFrame(tick) : res(acc); };
+    tick();
+  });
+}
+const meanDb = (a) => 10 * Math.log10(a.reduce((s, v) => s + 10 ** (v / 10), 0) / a.length);
+$('bFloor').onclick = async () => { $('bFloor').disabled = true; const a = await collect(3); au.floorDb = meanDb(a.map((x) => x.level)); $('bFloor').disabled = false; };
+async function measure() {
+  const a = await collect(2); const lv = meanDb(a.map((x) => x.level));
+  const pk = a.reduce((m, x) => (x.peakDb > m.peakDb ? x : m), a[0]);
+  return { level: rel(lv), peakHz: pk.peakHz };
+}
+
+// ---------- Protokoll ----------
+const KEY = 'motorTuneResults';
+let results = JSON.parse(localStorage.getItem(KEY) || '[]');
+function renderResults() {
+  const t = $('results');
+  t.innerHTML = '<tr><th>Zeit</th><th>f</th><th>a</th><th>n</th><th>ms</th><th>Stand</th><th>Pegel (dB)</th><th>Spitze (Hz)</th><th>Notiz</th></tr>';
+  const comparable = results.filter((r) => inTuningRange(r.f));
+  const best = Math.min(...comparable.map((r) => r.level));
+  for (const r of results) {
+    const tr = document.createElement('tr'); if (inTuningRange(r.f) && r.level === best && comparable.length > 1) tr.className = 'best';
+    tr.innerHTML = `<td>${r.t}</td><td>${r.f}</td><td>${r.a}</td><td>${r.n}</td><td>1/${r.ms}</td><td>${r.hold ? 'hält' : 'aus'}</td><td>${r.level.toFixed(1)}</td><td>${r.peakHz.toFixed(0)}</td><td></td>`;
+    tr.lastChild.textContent = r.note; t.appendChild(tr);
+  }
+}
+$('bMeasure').onclick = async () => { $('bMeasure').disabled = true; $('bMeasure').textContent = 'misst …'; const m = await measure(); $('bMeasure').disabled = false; $('bMeasure').textContent = 'Jetzt messen (2 s)'; lastMeasure = m; $('micMsg').textContent = `Messung: ${m.level.toFixed(1)} dB, Spitze bei ${m.peakHz.toFixed(0)} Hz. Mit „Messung sichern“ ins Protokoll.`; $('micMsg').className = 'msg ok'; };
+let lastMeasure = null;
+$('bSave').onclick = () => {
+  if (!lastMeasure) { show('Erst „Jetzt messen“.', 'err'); return; }
+  results.push({ t: new Date().toLocaleTimeString(), f: st.f, a: st.a, n: st.n, ms: st.ms, hold: st.hold, note: $('note').value, ...lastMeasure });
+  localStorage.setItem(KEY, JSON.stringify(results)); renderResults(); lastMeasure = null; $('note').value = '';
+};
+$('bClear').onclick = () => { if (confirm('Protokoll leeren?')) { results = []; localStorage.removeItem(KEY); renderResults(); } };
+$('bCsv').onclick = () => {
+  const rows = [['Zeit', 'f', 'a', 'n', 'mikroschritt', 'halten', 'pegel_dB', 'spitze_Hz', 'notiz'], ...results.map((r) => [r.t, r.f, r.a, r.n, r.ms, r.hold, r.level.toFixed(2), r.peakHz.toFixed(0), `"${(r.note || '').replace(/"/g, '""')}"`])];
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.map((r) => r.join(';')).join('\n')], { type: 'text/csv' })); a.download = 'motor-tuning.csv'; a.click();
+};
+
+// ---------- Sweep-Auswertung ----------
+function renderSweep(final) {
+  const t = $('sweepTable'); t.innerHTML = '<tr><th>Frequenz</th><th>erreicht</th><th>Pegel über Hintergrund</th><th>Spitze</th><th></th></tr>';
+  $('sweepBest').textContent = '';
+  const lv = sweepRes.map((r) => r.level).filter(Number.isFinite);
+  const max = Math.max(...lv, 1), min = Math.min(...lv, 0);
+  for (const r of sweepRes) {
+    const tr = document.createElement('tr'); const l = Number.isFinite(r.level) ? r.level : null;
+    const w = l === null ? 0 : Math.max(2, ((l - min) / Math.max(1, max - min)) * 100);
+    tr.innerHTML = `<td>${r.f} Pulse/s</td><td>${r.peak ?? '–'}</td><td>${l === null ? (au.an ? '…' : 'kein Mikrofon') : l.toFixed(1) + ' dB'}</td><td>${r.hz ? r.hz.toFixed(0) + ' Hz' : ''}</td><td style="width:35%"><div class="bar" style="width:${w}%"></div></td>`;
+    t.appendChild(tr);
+  }
+  if (final && lv.length) {
+    const quiet = sweepRes.filter((r) => Number.isFinite(r.level)).sort((a, b) => a.level - b.level)[0];
+    const loud = sweepRes.filter((r) => Number.isFinite(r.level)).sort((a, b) => b.level - a.level)[0];
+    $('sweepBest').innerHTML = `Am leisesten: <b>${quiet.f} Pulse/s</b> (${quiet.level.toFixed(1)} dB). Am lautesten (Resonanz): <b>${loud.f} Pulse/s</b> (${loud.level.toFixed(1)} dB). Wähle die Fahrfrequenz abseits der lauten Stellen.`;
+  }
+}
+
+
+// ---------- Auto-Tuning ----------
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function startDemoAudio() {
+  // Simuliertes Mikrofon fuer den Demo-Modus: laut bei Resonanzen um 700 und 1500 Pulse/s, lauter bei kleiner Beschleunigung.
+  au.ctx = { sampleRate: 48000 };
+  au.an = {
+    fftSize: 8192, frequencyBinCount: 4096,
+    getFloatFrequencyData(arr) {
+      const hz = 48000 / 8192, s = transport.s || {};
+      for (let k = 0; k < arr.length; k++) arr[k] = -100 + Math.random() * 3;
+      if (s.busy) {
+        const f = s.f, res = Math.exp(-(((f - 700) / 150) ** 2)) + 0.6 * Math.exp(-(((f - 1500) / 220) ** 2));
+        const amp = -70 + 26 * res - 3 * Math.log10(s.a / 3000);
+        for (let h = 1; h <= 4; h++) { const k = Math.round((f * h) / hz); if (k + 1 < arr.length) { arr[k] = amp - 6 * h; arr[k + 1] = amp - 6 * h - 6; } }
+      }
+    },
+  };
+  au.db = new Float32Array(4096);
+  $('bMic').disabled = true; $('bFloor').disabled = false; $('bMeasure').disabled = false;
+  $('micMsg').textContent = 'Demo: simuliertes Mikrofon.';
+  requestAnimationFrame(draw);
+}
+function aWeights() {
+  if (au.aw && au.awRate === au.ctx.sampleRate) return au.aw;
+  const n = au.an.frequencyBinCount, hz = au.ctx.sampleRate / au.an.fftSize, w = new Float32Array(n);
+  for (let k = 1; k < n; k++) {
+    const f = k * hz, f2 = f * f;
+    const ra = (12194 ** 2 * f2 * f2) / ((f2 + 20.6 ** 2) * Math.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2)) * (f2 + 12194 ** 2));
+    w[k] = 20 * Math.log10(ra) + 2.0;
+  }
+  au.aw = w; au.awRate = au.ctx.sampleRate; return w;
+}
+// Mittelt die A-bewertete Leistung pro FFT-Bin über die Messdauer.
+async function collectDuring(promise, skipMs = 400) {
+  const aw = aWeights(), hz = au.ctx.sampleRate / au.an.fftSize, k0 = Math.ceil(LO / hz), k1 = Math.floor(HI / hz);
+  const db = new Float32Array(au.an.frequencyBinCount), power = new Float64Array(k1 - k0 + 1);
+  const t0 = performance.now(); let n = 0;
+  const id = setInterval(() => {
+    if (performance.now() - t0 < skipMs) return;
+    au.an.getFloatFrequencyData(db);
+    for (let k = k0; k <= k1; k++) power[k - k0] += 10 ** ((db[k] + aw[k]) / 10);
+    n++;
+  }, 50);
+  try { await promise; } finally { clearInterval(id); }
+  if (!n) throw new Error('Keine Mikrofon-Daten');
+  for (let i = 0; i < power.length; i++) power[i] /= n;
+  const total = power.reduce((sum, value) => sum + value, 0);
+  if (!(total > 0) || !Number.isFinite(total)) throw new Error('Kein auswertbares Mikrofonsignal');
+  return { power, total, hz, firstBin: k0 };
+}
+function compareSpectrum(sample, background) {
+  const { power, hz, firstBin } = sample;
+  const excess = power.map((value, i) => Math.max(0, value - background.power[i]));
+  // Ein schmaler Peak muss seine Umgebung und den Hintergrund überragen.
+  // Das ist eine Heuristik für dieses Tuning, keine normgerechte Tonhaltigkeitsmessung.
+  let tonePower = 0, toneHz = 0;
+  for (let i = 3; i < excess.length - 3; i++) {
+    if (excess[i] <= 0 || excess[i] <= excess[i - 1] || excess[i] < excess[i + 1]) continue;
+    const f = (i + firstBin) * hz;
+    const radius = Math.max(3, Math.round(Math.max(50, f * 0.06) / hz));
+    const lo = Math.max(0, i - radius), hi = Math.min(excess.length - 1, i + radius);
+    let surrounding = 0;
+    for (let j = lo; j <= hi; j++) if (Math.abs(j - i) > 2) surrounding += excess[j];
+    const localMean = surrounding / (hi - lo - 4);
+    if (excess[i] < 4 * localMean || excess[i] < background.power[i]) continue;
+    const peak = excess.slice(i - 2, i + 3).reduce((sum, value) => sum + value, 0);
+    if (peak > tonePower) { tonePower = peak; toneHz = f; }
+  }
+  const level = 10 * Math.log10(sample.total / background.total);
+  // Auffällige Tonenergie zusätzlich gewichten, begrenzt auf 4,8 dB Zuschlag.
+  const penalty = 10 * Math.log10(1 + 2 * tonePower / sample.total);
+  return { level, penalty, score: level + penalty, toneHz };
+}
+function drawBestSpectrum(sample, background, toneHz) {
+  const cv = $('atSpectrum'), g = cv.getContext('2d');
+  const left = 55, right = cv.width - 42, top = 14, bottom = cv.height - 31;
+  const x = (f) => left + Math.log(f / LO) / Math.log(HI / LO) * (right - left);
+  const db = (p) => 10 * Math.log10(p);
+  const upper = Math.ceil(db(Math.max(...sample.power, ...background.power)) / 10) * 10;
+  const y = (v) => top + (bottom - top) * Math.max(0, Math.min(1, (upper - v) / 60));
+  g.clearRect(0, 0, cv.width, cv.height);
+  g.font = '14px system-ui'; g.fillStyle = '#b7c4d2'; g.strokeStyle = '#334154';
+  for (const f of [200, 500, 1000, 2000, 4000, 8000]) {
+    g.beginPath(); g.moveTo(x(f), top); g.lineTo(x(f), bottom); g.stroke();
+    g.fillText(f === HI ? '8 kHz' : f >= 1000 ? `${f / 1000}k` : f, x(f) - 10, bottom + 21);
+  }
+  for (let v = upper; v >= upper - 60; v -= 20) {
+    g.beginPath(); g.moveTo(left, y(v)); g.lineTo(right, y(v)); g.stroke();
+    g.fillText(`${v}`, 10, y(v) + 4);
+  }
+  g.fillText('dB', 10, bottom + 21);
+  for (const [spectrum, color] of [[background, '#a0aab6'], [sample, '#55aaff']]) {
+    g.strokeStyle = color; g.beginPath();
+    spectrum.power.forEach((v, i) => g.lineTo(x((i + spectrum.firstBin) * spectrum.hz), y(db(v))));
+    g.stroke();
+  }
+  if (toneHz) {
+    g.strokeStyle = '#ffcb57'; g.beginPath(); g.moveTo(x(toneHz), top); g.lineTo(x(toneHz), bottom); g.stroke();
+  }
+  $('atSpectrumBox').hidden = false;
+}
+async function cmdWait(cmd) {
+  const p = waitLine(/^(OK|ERR)/); await send(cmd); const r = await p;
+  if (r.startsWith('ERR')) throw new Error(`${cmd}: ${r}`);
+  return r;
+}
+const auto = { running: false, abort: false, background: null, res: new Map(), best: null };
+function checkAutoAbort() { if (auto.abort) throw new Error('abgebrochen'); }
+const mmps = (f) => (f * 8) / (200 * (st.ms || 1));
+function parseList(t) { return t.split(/[ ,;]+/).map(Number).filter((v) => v > 0); }
+function geomSteps(a, b, k) {
+  // Die exakten Grenzen beibehalten, auch wenn sie nicht durch zehn teilbar sind.
+  const inner = Array.from({ length: k - 2 }, (_, i) => Math.round(a * (b / a) ** ((i + 1) / (k - 1)) / 10) * 10);
+  return [...new Set([a, ...inner.filter((f) => f > a && f < b), b])];
+}
+function setAt(msg, cls) { $('atMsg').textContent = msg; $('atMsg').className = `msg ${cls || ''}`; }
+
+async function measureCfg(f, a, label) {
+  checkAutoAbort();
+  if (!inTuningRange(f)) return null;
+  try { return await measureCfgRaw(f, a, label); } catch (e) {
+    if (/ERR /.test(e.message) && !/abgebrochen/.test(e.message)) { log(`# übersprungen: ${f} Pulse/s, a=${a}: ${e.message}`); return null; }
+    throw e;
+  }
+}
+async function measureCfgRaw(f, a, label) {
+  const nMax = st.window;
+  const n = Math.max(100, Math.min(nMax, Math.round(f * 1.2)));
+  const v0 = Math.min(100, f), reach = Math.sqrt(v0 ** 2 + a * n);
+  if (reach < f) { log(`# übersprungen: ${f} Pulse/s mit a=${a} und n=${n} nicht erreichbar (max ${reach.toFixed(0)})`); return null; }
+  await cmdWait(`f ${f}`); await cmdWait(`a ${a}`); await cmdWait(`v0 ${v0}`); await cmdWait(`n ${n}`);
+  checkAutoAbort();
+  const cyc = 2 * (n / f + f / a) + 0.1, k = Math.max(1, Math.min(100, Math.ceil((+$('atT').value || 3) / cyc)));
+  setAt(`${label}: ${f} Pulse/s (${mmps(f).toFixed(1)} mm/s), a=${a}, ${k} Zyklen …`);
+  const done = waitLine(/^(DONE|STOP|ERR)/, (k * cyc + 10) * 1000).then((l) => { if (!l.startsWith('DONE')) throw new Error(l.startsWith('STOP') ? 'abgebrochen' : l); });
+  const m = await collectDuring(Promise.all([done, send(`sweep ${f} ${f} ${k}`)]));
+  await sleep(250);
+  checkAutoAbort();
+  const key = `${f}|${a}`;
+  const r = auto.res.get(key) || { f, a, runs: 0, spectrum: m };
+  if (r.runs) {
+    const s = r.spectrum;
+    for (let i = 0; i < s.power.length; i++) s.power[i] += (m.power[i] - s.power[i]) / (r.runs + 1);
+    s.total += (m.total - s.total) / (r.runs + 1);
+  }
+  r.runs++;
+  Object.assign(r, compareSpectrum(r.spectrum, auto.background));
+  auto.res.set(key, r);
+  renderAuto(); return r;
+}
+function renderAuto() {
+  const t = $('atTable'), all = [...auto.res.values()];
+  const fs = [...new Set(all.map((r) => r.f))].sort((x, y) => x - y), as = [...new Set(all.map((r) => r.a))].sort((x, y) => x - y);
+  const v = all.map((r) => r.score), lo = Math.min(...v), hi = Math.max(...v);
+  let h = '<caption>Geräuschwertung je Einstellung</caption><tr><th>Pulse/s</th><th>mm/s</th>' + as.map((a) => `<th>a = ${a}</th>`).join('') + '</tr>';
+  for (const f of fs) {
+    h += `<tr><td>${f}</td><td>${mmps(f).toFixed(1)}</td>`;
+    for (const a of as) {
+      const r = auto.res.get(`${f}|${a}`);
+      if (!r) { h += '<td>–</td>'; continue; }
+      const m = r.score, x = hi > lo ? (m - lo) / (hi - lo) : 0, best = r === auto.best;
+      const rowMin = Math.min(...as.map((aa) => auto.res.get(`${f}|${aa}`)).filter(Boolean).map((r) => r.score));
+      h += `<td title="Pegel ${r.level.toFixed(1)} dB(A), Tonzuschlag ${r.penalty.toFixed(1)} dB" style="${m === rowMin ? 'text-decoration:underline;' : ''}background:hsl(${(120 * (1 - x)).toFixed(0)},55%,${best ? 40 : 55}%);color:#000;${best ? 'font-weight:700;outline:2px solid #000' : ''}">${m.toFixed(1)}${r.runs > 1 ? ` (${r.runs}×)` : ''}</td>`;
+    }
+    h += '</tr>';
+  }
+  t.innerHTML = h;
+}
+const eligible = (r) => inTuningRange(r.f) && mmps(r.f) >= (+$('atMin').value || 0);
+function topN(n) { return [...auto.res.values()].filter(eligible).sort((x, y) => x.score - y.score).slice(0, n); }
+
+async function autoTune() {
+  if (auto.running) return;
+  const first = $('atF1'), last = $('atF2'), count = $('atK');
+  const distance = $('atN');
+  if (![first, last, count, distance].every((field) => field.reportValidity())) return;
+  const f1 = +first.value, f2 = +last.value;
+  if (f1 > f2) { setAt('Die Startfrequenz darf höchstens so groß wie die Endfrequenz sein.', 'err'); return; }
+  const fs = geomSteps(f1, f2, +count.value);
+  const nMax = +distance.value || 600;
+  const as = [...new Set(parseList($('atA').value))].filter((a) => Number.isInteger(a) && a <= 50000);
+  if (!as.length) { setAt('Mindestens eine Beschleunigung zwischen 1 und 50000 eingeben.', 'err'); return; }
+  auto.running = true; auto.abort = false; auto.res = new Map(); auto.best = null;
+  $('bAuto').disabled = true; $('bAutoStop').disabled = false; $('atBest').textContent = ''; $('atTable').innerHTML = ''; $('atSpectrumBox').hidden = true;
+  let ownsRun = false;
+  try {
+    setAt('Mikrofon starten …');
+    await startMicrophone();
+    checkAutoAbort();
+    await Promise.all([waitLine(/^STATUS/), send('status')]);
+    checkAutoAbort();
+    if (st.busy) throw new Error('Der Motor fährt bereits');
+    ownsRun = true;
+    await cmdWait(`window ${nMax}`); await cmdWait('pause 100'); await cmdWait('hold 0');
+    await Promise.all([waitLine(/^STATUS/), send('status')]);
+    checkAutoAbort();
+    setAt('Hintergrund messen (3 s, Motor aus) …');
+    auto.background = await collectDuring(sleep(3300));
+    checkAutoAbort();
+    let idleTxt = '';
+    if ($('atIdle').checked) {
+      await cmdWait('hold 1'); setAt('Stand-Fiepen messen (Treiber aktiv) …');
+      const on = await collectDuring(sleep(3300)); await cmdWait('hold 0');
+      idleTxt = `Im Stand mit aktivem Treiber: ${(10 * Math.log10(on.total / auto.background.total)).toFixed(1)} dB(A) über Hintergrund.`;
+    }
+    let i = 0; const total = fs.length * as.length;
+    for (const f of fs) for (const a of as) { i++; await measureCfg(f, a, `Raster ${i}/${total}`); }
+    if ($('atRefine').checked && auto.res.size) {
+      const seen = new Set();
+      for (const b of topN(3)) {
+        for (const fac of [0.85, 0.93, 1.08, 1.18]) {
+          const f = Math.round((b.f * fac) / 10) * 10, a = b.a, key = `${f}|${a}`;
+          if (f < f1 * 0.8 || f > Math.min(TUNING_MAX, f2 * 1.1) || auto.res.has(key) || seen.has(key)) continue;
+          seen.add(key); await measureCfg(f, a, 'Verfeinern');
+        }
+        for (const fac of [0.5, 2]) { const a = Math.min(50000, Math.max(500, Math.round(b.a * fac))), key = `${b.f}|${a}`; if (a === b.a || auto.res.has(key) || seen.has(key)) continue; seen.add(key); await measureCfg(b.f, a, 'Verfeinern'); }
+      }
+    }
+    const finalists = topN(3);
+    if (!finalists.length) throw new Error('Keine auswertbare Einstellung im gewählten Bereich');
+    const repeats = +$('atR').value || 0;
+    for (let rep = 0; rep < repeats; rep++) for (const b of finalists) await measureCfg(b.f, b.a, `Wiederholung ${rep + 1}`);
+    const b = finalists.filter((r) => r.runs > repeats).sort((x, y) => x.score - y.score)[0];
+    if (!b) throw new Error('Keine Einstellung konnte vollständig wiederholt werden');
+    checkAutoAbort();
+    await cmdWait(`f ${b.f}`); await cmdWait(`a ${b.a}`); await cmdWait(`v0 ${Math.min(100, b.f)}`);
+    checkAutoAbort();
+    auto.best = b; renderAuto();
+    const tone = b.toneHz ? ` Auffälligster Pfeifton bei ${Math.round(b.toneHz)} Hz.` : '';
+    $('atBest').innerHTML = `<b>${b.f} Pulse/s</b> (${mmps(b.f).toFixed(1)} mm/s) bei <b>${b.a} Pulse/s²</b>. Wertung ${b.score.toFixed(1)} aus ${b.level.toFixed(1)} dB(A) über Hintergrund und ${b.penalty.toFixed(1)} dB Tonzuschlag.${tone} ${idleTxt}`;
+    drawBestSpectrum(b.spectrum, auto.background, b.toneHz);
+    setAt('Fertig. Beste Einstellung übernommen.', 'ok');
+  } catch (e) {
+    setAt(auto.abort ? 'Abgebrochen. Schlittenposition am Prüfstand prüfen.' : `Fehler: ${e.message}.`, 'err');
+  } finally {
+    if (ownsRun) {
+      try { await send('x'); await send('hold 0'); await send('status'); } catch { /* Verbindung unterbrochen */ }
+    }
+    auto.running = false; $('bAuto').disabled = false; $('bAutoStop').disabled = true;
+  }
+}
+$('bAuto').onclick = autoTune;
+$('bAutoStop').onclick = stopMotion;
+$('bHome').onclick = async () => {
+  try {
+    const p = waitLine(/^STATUS/); await send('status'); await p;
+    const pos = st.pos, n0 = st.n; if (!pos) { setAt('Schon am Nullpunkt.', 'ok'); return; }
+    await cmdWait(`n ${Math.abs(pos)}`); await send(pos > 0 ? 'back' : 'fwd'); await waitLine(/^(DONE|STOP|ERR)/, 20000);
+    await cmdWait(`n ${n0}`); await send('status'); setAt('Am Nullpunkt.', 'ok');
+  } catch (e) { setAt(`Fehler: ${e.message}`, 'err'); }
+};
+
+// ---------- Start ----------
+function setState(text) { $('state').textContent = text; }
+transport = DEMO ? new DemoTransport(onLine, setState) : new BridgeTransport(onLine, setState);
+if (!DEMO && !TOKEN) setState('Adresse ohne Token: Seite über „node scripts/arduino.mjs tune“ öffnen');
+renderResults(); updateSweepHint();
+setTimeout(() => send('status'), 600);
+</script>
+</body>
+</html>

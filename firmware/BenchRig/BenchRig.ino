@@ -15,7 +15,9 @@ const unsigned long STEP_INTERVAL_US = 5000;
 const unsigned long SENSOR_TIMEOUT_MS = 350;
 
 // Set mm/pulse after the unloaded rail test. Set both force values for band tests.
-const float MM_PER_PULSE = 0.0f;
+// 8 mm lead screw, full step (200 pulses/rev): 0.04 mm/pulse. Measured 15.4 mm for 384 pulses on 2026-12-11.
+// At 1/16 microstepping use 0.0025.
+const float MM_PER_PULSE = 0.04f;
 // Calibrated 2026-12-10 with 2356 g (23.1 N), single point, see calibration/waegezelle.md.
 constexpr float COUNTS_PER_NEWTON = -10863.1f;
 // Stop threshold in N. Keep it inside the calibrated range (< 23 N). Zero disables force mode.

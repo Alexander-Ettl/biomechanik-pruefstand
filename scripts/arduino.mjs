@@ -10,6 +10,7 @@
 //   node scripts/arduino.mjs selftest [--confirm]  Blink hochladen und prüfen; --confirm schaltet die übrigen Sketches frei
 //   node scripts/arduino.mjs sync                  Port und Board für die VS-Code-Erweiterung eintragen
 //   node scripts/arduino.mjs monitor [Baud]        serielle Ausgabe lesen (Standard 115200)
+//   node scripts/arduino.mjs tune [Port-Nr]        Motor-Tuning-Seite (docs/Motor-Tuning.html) mit dem Arduino verbinden, Standard 8765
 //   node scripts/arduino.mjs serial [--send Text]... [--until Regex] [--timeout ms]
 //                                                  skriptbare Sitzung (für Agents): Texte senden, Ausgabe fortlaufend ausgeben
 //
@@ -17,6 +18,8 @@
 // Board: Mega 2560 oder Uno R3 werden am Port erkannt; ohne Arduino gilt Mega (--board uno|mega erzwingt).
 
 import { spawn, spawnSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { randomBytes } from 'node:crypto';
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { homedir, platform, arch } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -322,17 +325,20 @@ function readSerial(port, ms, send, sendAfter) {
 // Skriptbare serielle Sitzung für Agents. Der Mega startet beim Öffnen des Ports neu, deshalb
 // wartet --send 2,5 s (Bootloader) und schickt dann jeden Text mit Zeilenende. Ausgabe läuft sofort durch.
 //   serial --send "r" --until "Rauschen" --timeout 15000
+// --boot ms: Wartezeit nach dem Öffnen (Uno braucht etwa 4500), --gap ms: Abstand zwischen mehreren --send (Standard 600).
 async function serial(args, portArg) {
   needCli();
   const sends = [];
   let until = null;
   let timeout = 15000;
   let boot = 2500;
+  let gap = 600;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--send') sends.push(args[++i] ?? '');
     else if (args[i] === '--until') until = new RegExp(args[++i] ?? '', 'i');
     else if (args[i] === '--timeout') timeout = Number(args[++i]);
     else if (args[i] === '--boot') boot = Number(args[++i]);
+    else if (args[i] === '--gap') gap = Number(args[++i]);
     else die(`serial: unbekannte Option ${args[i]}`);
   }
   const chosen = ports(portArg);
@@ -352,7 +358,7 @@ async function serial(args, portArg) {
     });
     p.on('close', () => done());
     p.on('error', (e) => { console.error(e.message); done(); });
-    sends.forEach((text, i) => setTimeout(() => { try { p.stdin.write(`${text}\n`); } catch { /* beendet */ } }, boot + i * 600));
+    sends.forEach((text, i) => setTimeout(() => { try { p.stdin.write(`${text}\n`); } catch { /* beendet */ } }, boot + i * gap));
     setTimeout(() => finish('Zeitlimit'), timeout);
   });
 }
@@ -391,6 +397,76 @@ Automatischer Teil bestanden. Jetzt von Hand prüfen:
 Wenn alles stimmt: node scripts/arduino.mjs selftest --confirm`);
 }
 
+// Tuning-Seite: kleiner lokaler Server verbindet docs/Motor-Tuning.html mit dem Arduino.
+// Nur 127.0.0.1, Zugriff nur mit Token aus der Adresse, nur bekannte MotorTune-Befehle werden durchgereicht.
+// Schliesst die Seite oder endet der Server, geht ein Stopp (x) an den Arduino (er stoppt nicht von selbst).
+async function tune(args, portArg) {
+  needCli();
+  const chosen = ports(portArg);
+  if (!chosen) die('Kein Arduino gefunden.');
+  const port = chosen.port.address;
+  requirePortFree(port);
+  const pageFile = join(root, 'docs', 'Motor-Tuning.html');
+  if (!existsSync(pageFile)) die('docs/Motor-Tuning.html fehlt.');
+  const httpPort = Number(args.find((a) => /^\d+$/.test(a)) ?? 8765);
+  const token = randomBytes(12).toString('hex');
+  const clients = new Set();
+  const backlog = [];
+  const mon = spawn(cliPath, ['--no-color', 'monitor', '--port', port, '--config', 'baudrate=115200', '--quiet', '--raw'], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'] });
+  const emit = (line) => {
+    backlog.push(line);
+    if (backlog.length > 200) backlog.shift();
+    for (const res of clients) res.write(`data: ${JSON.stringify(line)}\n\n`);
+  };
+  let buf = '';
+  mon.stdout.on('data', (d) => {
+    buf += d;
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) { emit(buf.slice(0, i).replace(/\r$/, '')); buf = buf.slice(i + 1); }
+  });
+  const toArduino = (text) => { try { mon.stdin.write(`${text}\n`); } catch { /* Monitor beendet */ } };
+  mon.on('close', () => { console.log('arduino-cli monitor beendet.'); process.exit(0); });
+  const stopAndExit = () => { toArduino('x'); setTimeout(() => { mon.kill(); process.exit(0); }, 400); };
+  process.on('SIGINT', stopAndExit);
+  process.on('SIGTERM', stopAndExit);
+
+  const ALLOWED = /^(status|help|zero|go|loop|fwd|back|e|d|x|!|(f|a|v0|n|pause|ms|hold|inv) -?[0-9.]+|window [0-9]+( free)?|sweep [0-9.]+ [0-9.]+ [0-9]+)$/;
+  const server = createServer((req, res) => {
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    const hostOk = /^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host ?? '');
+    const origin = req.headers.origin;
+    const originOk = !origin || /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(origin);
+    if (!hostOk || !originOk || url.searchParams.get('t') !== token) { res.writeHead(403).end('Zugriff verweigert'); return; }
+    if (req.method === 'GET' && url.pathname === '/') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(readFileSync(pageFile));
+    } else if (req.method === 'GET' && url.pathname === '/events') {
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+      res.write(`data: ${JSON.stringify(`BRIDGE verbunden mit ${port}`)}\n\n`);
+      for (const l of backlog) res.write(`data: ${JSON.stringify(l)}\n\n`);
+      clients.add(res);
+      req.on('close', () => {
+        clients.delete(res);
+        if (!clients.size) toArduino('x'); // Seite zu: Motor anhalten
+      });
+    } else if (req.method === 'POST' && url.pathname === '/send') {
+      let body = '';
+      req.on('data', (d) => { body += d; if (body.length > 200) req.destroy(); });
+      req.on('end', () => {
+        const line = body.trim();
+        if (!ALLOWED.test(line)) { res.writeHead(400).end('Befehl nicht erlaubt'); return; }
+        toArduino(line);
+        res.writeHead(204).end();
+      });
+    } else {
+      res.writeHead(404).end();
+    }
+  });
+  server.listen(httpPort, '127.0.0.1', () => {
+    console.log(`\nMotor-Tuning bereit (${port}). Im Browser öffnen:\n\n  http://127.0.0.1:${httpPort}/?t=${token}\n\nBeenden mit Strg+C (der Motor wird vorher angehalten).`);
+  });
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 const pi = rest.indexOf('--port');
 const portArg = pi >= 0 ? rest.splice(pi, 2)[1] : undefined;
@@ -410,6 +486,7 @@ switch (cmd) {
   case 'selftest': await selftest(portArg, rest.includes('--confirm')); break;
   case 'sync': if (existsSync(cliPath)) syncEditorConfig({ quiet: true }); break; // vor setup: nichts zu tun, kein Fehler
   case 'serial': await serial(rest, portArg); break;
+  case 'tune': await tune(rest, portArg); break;
   case 'monitor': monitor(rest[0] ?? '115200', portArg); break;
   default:
     console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('//')).map((l) => l.slice(3)).join('\n'));
