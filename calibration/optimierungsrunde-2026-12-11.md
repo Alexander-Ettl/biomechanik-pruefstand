@@ -22,6 +22,8 @@ Die Werte als Ausgangspunkt für die finale Software übernehmen. Nach der Monta
 
 ## Verdrahtung für den Aufbau
 
+[Editierbarer KiCad-Schaltplan](../docs/wiring/Pruefstand.kicad_sch) mit den verwendeten Modulanschlüssen. Die KiCad-ERC und der Anschlussabgleich der exportierten Netzliste wurden durchgeführt.
+
 - Arduino D3 → STEP, D4 → DIR, D5 → EN am A4988. 5 V → VDD. RESET und SLEEP miteinander verbinden und an VDD legen. MS1, MS2 und MS3 an GND legen.
 - USB-C-PD-Board auf gemessene 12 V. OUT+ führt über den zweistufigen An/Aus-Schalter zu VMOT. Der vorhandene Elko liegt parallel vor dem Schalter. Ein zusätzlicher Elko mit mindestens 47 µF und mindestens 25 V direkt zwischen VMOT und Motor-GND am Treiber ist als lokale Abblockung vorgesehen; Pluspol jeweils an die positive Leitung. OUT− hat eine eigene Rückleitung zu Motor-GND; Arduino, HX711 und A4988 teilen die Masse. [A4988-Anschlusshinweise](https://www.pololu.com/product/1182)
 - StepperOnline 17HS24-0644S nach Projektbelegung: Schwarz → 2B, Grün → 2A, Blau → 1A, Rot → 1B. Spulenpaare am konkreten Motor prüfen.
