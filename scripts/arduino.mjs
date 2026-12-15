@@ -11,6 +11,8 @@
 //   node scripts/arduino.mjs sync                  Port und Board für die VS-Code-Erweiterung eintragen
 //   node scripts/arduino.mjs monitor [Baud]        serielle Ausgabe lesen (Standard 115200)
 //   node scripts/arduino.mjs tune [Port-Nr]        Motor-Tuning-Seite (docs/Motor-Tuning.html) mit dem Arduino verbinden, Standard 8765
+//   node scripts/arduino.mjs measure [Port-Nr] [--sim]  Bandversuch live (docs/Bandversuch.html, Sketch BandTest), Standard 8766;
+//                                                  speichert jeden Versuch als CSV in messungen/. --sim ohne Arduino
 //   node scripts/arduino.mjs serial [--send Text]... [--until Regex] [--timeout ms]
 //                                                  skriptbare Sitzung (für Agents): Texte senden, Ausgabe fortlaufend ausgeben
 //
@@ -20,7 +22,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
+import { accessSync, appendFileSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { homedir, platform, arch } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -397,40 +399,51 @@ Automatischer Teil bestanden. Jetzt von Hand prüfen:
 Wenn alles stimmt: node scripts/arduino.mjs selftest --confirm`);
 }
 
-// Tuning-Seite: kleiner lokaler Server verbindet docs/Motor-Tuning.html mit dem Arduino.
-// Nur 127.0.0.1, Zugriff nur mit Token aus der Adresse, nur bekannte MotorTune-Befehle werden durchgereicht.
-// Schliesst die Seite oder endet der Server, geht ein Stopp (x) an den Arduino (er stoppt nicht von selbst).
-async function tune(args, portArg) {
-  needCli();
-  const chosen = ports(portArg);
-  if (!chosen) die('Kein Arduino gefunden.');
-  const port = chosen.port.address;
-  requirePortFree(port);
-  const pageFile = join(root, 'docs', 'Motor-Tuning.html');
-  if (!existsSync(pageFile)) die('docs/Motor-Tuning.html fehlt.');
-  const httpPort = Number(args.find((a) => /^\d+$/.test(a)) ?? 8765);
-  const token = randomBytes(12).toString('hex');
-  const clients = new Set();
-  const backlog = [];
+// Verbindung zum Arduino über arduino-cli monitor. Liefert Zeilen und nimmt Befehle an.
+function serialLink(port) {
   const mon = spawn(cliPath, ['--no-color', 'monitor', '--port', port, '--config', 'baudrate=115200', '--quiet', '--raw'], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'] });
-  const emit = (line) => {
-    backlog.push(line);
-    if (backlog.length > 200) backlog.shift();
-    for (const res of clients) res.write(`data: ${JSON.stringify(line)}\n\n`);
-  };
+  const listeners = [];
   let buf = '';
   mon.stdout.on('data', (d) => {
     buf += d;
     let i;
-    while ((i = buf.indexOf('\n')) >= 0) { emit(buf.slice(0, i).replace(/\r$/, '')); buf = buf.slice(i + 1); }
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).replace(/\r$/, '');
+      buf = buf.slice(i + 1);
+      for (const fn of listeners) fn(line);
+    }
   });
-  const toArduino = (text) => { try { mon.stdin.write(`${text}\n`); } catch { /* Monitor beendet */ } };
   mon.on('close', () => { console.log('arduino-cli monitor beendet.'); process.exit(0); });
-  const stopAndExit = () => { toArduino('x'); setTimeout(() => { mon.kill(); process.exit(0); }, 400); };
+  return {
+    label: port,
+    onLine: (fn) => listeners.push(fn),
+    write: (text) => { try { mon.stdin.write(`${text}\n`); } catch { /* Monitor beendet */ } },
+    close: () => mon.kill(),
+  };
+}
+
+// Lokaler Server: verbindet eine Seite aus docs/ mit dem Arduino (oder dem Simulator).
+// Nur 127.0.0.1, Zugriff nur mit Token aus der Adresse, nur erlaubte Befehle werden durchgereicht.
+// Schließt die Seite oder endet der Server, geht ein Stopp (x) an den Arduino (er stoppt nicht von selbst).
+// keep: welche Zeilen eine neu geöffnete Seite nachgereicht bekommt.
+// heartbeat: solange die Seite offen ist, alle 500 ms "ping" senden (BandTest stoppt ohne Lebenszeichen).
+function startBridge({ link, pageFile, allowed, httpPort, title, heartbeat = false, keep = (line) => !line.startsWith('D,'), greeting = () => [], routes = {} }) {
+  const token = randomBytes(12).toString('hex');
+  const clients = new Set();
+  const backlog = [];
+  const broadcast = (line) => {
+    if (keep(line)) {
+      backlog.push(line);
+      if (backlog.length > 200) backlog.shift();
+    }
+    for (const res of clients) res.write(`data: ${JSON.stringify(line)}\n\n`);
+  };
+  link.onLine(broadcast);
+  const stopAndExit = () => { link.write('x'); setTimeout(() => { link.close(); process.exit(0); }, 400); };
   process.on('SIGINT', stopAndExit);
   process.on('SIGTERM', stopAndExit);
+  if (heartbeat) setInterval(() => { if (clients.size) link.write('ping'); }, 500);
 
-  const ALLOWED = /^(status|help|zero|go|loop|fwd|back|e|d|x|!|(f|a|v0|n|pause|ms|hold|inv) -?[0-9.]+|window [0-9]+( free)?|sweep [0-9.]+ [0-9.]+ [0-9]+)$/;
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     const hostOk = /^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host ?? '');
@@ -442,29 +455,329 @@ async function tune(args, portArg) {
       res.end(readFileSync(pageFile));
     } else if (req.method === 'GET' && url.pathname === '/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
-      res.write(`data: ${JSON.stringify(`BRIDGE verbunden mit ${port}`)}\n\n`);
+      res.write(`data: ${JSON.stringify(`BRIDGE verbunden mit ${link.label}`)}\n\n`);
+      for (const l of greeting()) res.write(`data: ${JSON.stringify(l)}\n\n`);
       for (const l of backlog) res.write(`data: ${JSON.stringify(l)}\n\n`);
       clients.add(res);
       req.on('close', () => {
         clients.delete(res);
-        if (!clients.size) toArduino('x'); // Seite zu: Motor anhalten
+        if (!clients.size) link.write('x'); // Seite zu: Motor anhalten
+      });
+    } else if (req.method === 'POST' && routes[url.pathname]) {
+      let body = '';
+      req.on('data', (d) => { body += d; if (body.length > 4000) req.destroy(); });
+      req.on('end', () => {
+        try { const out = routes[url.pathname](body); res.writeHead(200, { 'content-type': 'text/plain' }).end(out ?? 'ok'); if (url.pathname === '/lag') for (const c of clients) for (const l of greeting()) c.write(`data: ${JSON.stringify(l)}\n\n`); } catch (e) { res.writeHead(400).end(e.message); }
       });
     } else if (req.method === 'POST' && url.pathname === '/send') {
       let body = '';
       req.on('data', (d) => { body += d; if (body.length > 200) req.destroy(); });
       req.on('end', () => {
         const line = body.trim();
-        if (!ALLOWED.test(line)) { res.writeHead(400).end('Befehl nicht erlaubt'); return; }
-        toArduino(line);
+        if (!allowed.test(line)) { res.writeHead(400).end('Befehl nicht erlaubt'); return; }
+        link.write(line);
         res.writeHead(204).end();
       });
     } else {
       res.writeHead(404).end();
     }
   });
+  server.on('error', (e) => die(e.code === 'EADDRINUSE' ? `Port ${httpPort} ist belegt. Andere Nummer angeben, z. B. ${httpPort + 1}.` : e.message));
   server.listen(httpPort, '127.0.0.1', () => {
-    console.log(`\nMotor-Tuning bereit (${port}). Im Browser öffnen:\n\n  http://127.0.0.1:${httpPort}/?t=${token}\n\nBeenden mit Strg+C (der Motor wird vorher angehalten).`);
+    console.log(`\n${title} bereit (${link.label}). Im Browser öffnen:\n\n  http://127.0.0.1:${httpPort}/?t=${token}\n\nBeenden mit Strg+C (der Motor wird vorher angehalten).`);
   });
+}
+
+function openArduinoLink(portArg) {
+  needCli();
+  const chosen = ports(portArg);
+  if (!chosen) die('Kein Arduino gefunden.');
+  requirePortFree(chosen.port.address);
+  return serialLink(chosen.port.address);
+}
+
+// Tuning-Seite: docs/Motor-Tuning.html mit dem Sketch MotorTune.
+function tune(args, portArg) {
+  const pageFile = join(root, 'docs', 'Motor-Tuning.html');
+  if (!existsSync(pageFile)) die('docs/Motor-Tuning.html fehlt.');
+  const allowed = /^(status|help|zero|go|loop|fwd|back|e|d|x|!|(f|a|v0|n|pause|ms|hold|inv) -?[0-9.]+|window [0-9]+( free)?|sweep [0-9.]+ [0-9.]+ [0-9]+)$/;
+  startBridge({ link: openArduinoLink(portArg), pageFile, allowed, httpPort: Number(args.find((a) => /^\d+$/.test(a)) ?? 8765), title: 'Motor-Tuning' });
+}
+
+// Bandversuch: docs/Bandversuch.html mit dem Sketch BandTest. Jeder Versuch (RUN bis DONE/STOP)
+// wird ab dem Start Zeile für Zeile als CSV in messungen/ geschrieben (plus Excel-Fassung). --sim: ohne Arduino.
+function measure(args, portArg) {
+  const pageFile = join(root, 'docs', 'Bandversuch.html');
+  if (!existsSync(pageFile)) die('docs/Bandversuch.html fehlt.');
+  const sim = args.includes('--sim');
+  const link = sim ? simLink() : openArduinoLink(portArg);
+  const outDir = join(root, 'messungen', ...(sim ? ['simulation'] : []));
+  let status = {};
+  let rec = null;
+  let lastD = null;
+  const emitToPage = [];
+  // Jede Zeile wird sofort in zwei Dateien geschrieben, damit bei einem Absturz nichts verloren geht:
+  //   <Zeit>_bandversuch.csv        Komma/Punkt (Python, Origin, Matlab, "CSV laden" auf der Seite)
+  //   <Zeit>_bandversuch_excel.csv  Semikolon/Dezimalkomma mit BOM (Doppelklick im deutschen Excel)
+  const PHASE = { L: 'Spannen', H: 'Halten', U: 'Entspannen', J: 'Fahrt', I: 'Stand' };
+  // HX711-Verzögerung tau: gemessen auf der Seite (Reiter „Verzögerung“), gespeichert für alle Rechner im Repo.
+  // Korrigierter Weg = befohlener Weg zum Zeitpunkt (Messzeit - tau), linear zwischen den Messpunkten interpoliert.
+  const lagFile = join(root, 'calibration', 'hx711-verzoegerung.json');
+  const tareFile = join(root, 'calibration', 'hx711-tara.json');
+  const prefsFile = join(root, 'calibration', 'bandversuch-einstellungen.json');
+  let lag = null;
+  let tare = null;
+  let prefs = null;
+  try { lag = JSON.parse(readFileSync(lagFile, 'utf8')); } catch { /* noch nicht gemessen */ }
+  try { tare = JSON.parse(readFileSync(tareFile, 'utf8')); } catch { /* noch nicht tariert */ }
+  try { prefs = JSON.parse(readFileSync(prefsFile, 'utf8')); } catch { /* noch nicht gespeichert */ }
+  const greeting = () => {
+    try { prefs = JSON.parse(readFileSync(prefsFile, 'utf8')); } catch { /* noch nicht gespeichert */ }
+    return [
+      lag ? `LAG tau=${lag.tau_s} sd=${lag.sd_s} n=${lag.n} at=${lag.at}` : 'LAG none',
+      tare ? `TARE raw=${tare.zero_raw} at=${tare.at}` : 'TARE none',
+      ...(prefs ? [`PREFS ${JSON.stringify(prefs)}`] : []),
+    ];
+  };
+  const history = []; // [ms, pos] der letzten D-Zeilen
+  const posAt = (ms) => {
+    if (!history.length) return NaN;
+    if (ms <= history[0][0]) return history[0][1];
+    for (let i = history.length - 1; i > 0; i--) {
+      const [m1, p1] = history[i], [m0, p0] = history[i - 1];
+      if (ms >= m0 && ms <= m1) return m1 === m0 ? p1 : p0 + (p1 - p0) * (ms - m0) / (m1 - m0);
+    }
+    return history.at(-1)[1];
+  };
+  const toExcel = (row) => {
+    if (row.startsWith('#')) return row;
+    if (row.startsWith('t_s,')) return 'Zeit (s);Weg (mm);Weg korrigiert (mm);Kraft (N);Phase;Zyklus;Tempo (mm/s);Pulse;Rohwert (Counts)';
+    const c = row.split(',');
+    c[4] = PHASE[c[4]] ?? c[4];
+    return c.map((v) => (/^-?\d+\.\d+$/.test(v) ? v.replace('.', ',') : v)).join(';');
+  };
+  const write = (row) => {
+    appendFileSync(rec.file, `${row}\n`);
+    appendFileSync(rec.xls, `${toExcel(row)}\r\n`);
+  };
+  const localStamp = (d) => {
+    const z = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${z(d.getHours())}-${z(d.getMinutes())}-${z(d.getSeconds())}`;
+  };
+  const dataRow = (d, t, phOverride, cycOverride) => {
+    const [, ms, pos, raw, f, ph, cyc, pps] = d.split(',');
+    const corr = lag ? (posAt(Number(ms) - lag.tau_s * 1000) * rec.mmpp).toFixed(3) : '';
+    return [t.toFixed(3), (Number(pos) * rec.mmpp).toFixed(3), corr, f, phOverride ?? ph, cycOverride ?? cyc, (Number(pps || 0) * rec.mmpp).toFixed(3), pos, raw].join(',');
+  };
+  link.onLine((line) => {
+    if (line.startsWith('STATUS ')) {
+      status = Object.fromEntries(line.slice(7).split(' ').map((kv) => kv.split('=')));
+      // Gespeicherte Leerlauf-Tara nach Arduino-Neustart automatisch wieder setzen.
+      if (status.tared === '0' && tare && Number.isFinite(tare.zero_raw)) link.write(`tare ${tare.zero_raw}`);
+    }
+    if (line.startsWith('OK tare raw=')) {
+      const zero_raw = Number(line.slice(12).trim());
+      if (Number.isFinite(zero_raw)) {
+        tare = { zero_raw, at: new Date().toISOString().slice(0, 10) };
+        if (!sim) {
+          mkdirSync(join(root, 'calibration'), { recursive: true });
+          writeFileSync(tareFile, JSON.stringify(tare, null, 2) + '\n');
+          console.log(`HX711-Tara gespeichert: raw=${zero_raw} -> calibration/hx711-tara.json`);
+        }
+        emitToPage.push(`TARE raw=${tare.zero_raw} at=${tare.at}`);
+      }
+    }
+    if (line.startsWith('D,')) {
+      const [, ms, pos] = line.split(',');
+      history.push([Number(ms), Number(pos)]);
+      if (history.length > 100) history.shift();
+    }
+    if (line.startsWith('RUN ')) {
+      const p = Object.fromEntries(line.slice(4).split(' ').map((kv) => kv.split('=')));
+      const mmpp = Number(status.mmpp ?? 0.0025);
+      const stamp = new Date();
+      const base = join(outDir, `${localStamp(stamp)}_bandversuch`);
+      mkdirSync(outDir, { recursive: true });
+      rec = { file: `${base}.csv`, xls: `${base}_excel.csv`, mmpp, t0: null };
+      writeFileSync(rec.xls, '\uFEFF');
+      const slow = Number(p.slow) > 0 ? ` langsam_mm_s=${(Number(p.slow) * mmpp).toFixed(2)} langsam_ab_N=${p.slowF}${p.slowA === '1' ? ' knick_auto=1' : ''}` : '';
+      for (const row of [
+        `# Bandversuch ${stamp.toISOString()} quelle=${sim ? 'Simulation' : link.label}`,
+        `# ziel_mm=${(Number(p.target) * mmpp).toFixed(2)} v_mm_s=${(Number(p.v) * mmpp).toFixed(2)} halten_s=${Number(p.hold) / 1000} zyklen=${p.cycles} kraftgrenze_N=${p.lim}${slow}`,
+        `# mm_pro_puls=${mmpp} counts_pro_N=${status.cpn ?? ''} weg=befohlener Weg aus Pulsen, kraft=tariert`,
+        lag ? `# verzoegerung_s=${lag.tau_s} (HX711, gemessen ${lag.at}); weg_korr_mm = Weg zum Zeitpunkt t - verzoegerung` : '# verzoegerung: nicht gemessen, weg_korr_mm leer',
+        '# phase: L Spannen, H Halten, U Entspannen',
+        't_s,weg_mm,weg_korr_mm,kraft_N,phase,zyklus,v_mm_s,pulse,raw',
+      ]) write(row);
+      // Letzter Wert vor dem Start = Ausgangspunkt bei Weg 0.
+      if (lastD) { rec.t0 = Number(lastD.split(',')[1]); write(dataRow(lastD, 0, 'L', 1)); }
+      console.log(`Aufzeichnung läuft: ${rec.file.slice(root.length + 1)}`);
+    } else if (line.startsWith('D,') && !rec) {
+      lastD = line;
+    } else if (rec && line.startsWith('D,')) {
+      const ms = Number(line.split(',')[1]);
+      rec.t0 ??= ms;
+      write(dataRow(line, (ms - rec.t0) / 1000));
+    } else if (rec && /^(DONE|STOP)/.test(line)) {
+      write(`# Ende: ${line}`);
+      const rel = rec.file.slice(root.length + 1).replaceAll('\\', '/');
+      console.log(`Gespeichert: ${rel} (+ _excel.csv)`);
+      emitToPage.push(`SAVED ${rel}`);
+      rec = null;
+    }
+  });
+  const routes = {
+    // Seite meldet eine neue Verzögerungsmessung: prüfen und für alle Rechner speichern.
+    '/lag': (body) => {
+      const j = JSON.parse(body);
+      if (!(j.tau_s > 0 && j.tau_s < 1 && j.n >= 3 && j.sd_s >= 0)) throw new Error('Verzögerung unplausibel');
+      if (sim) { lag = { ...j, at: new Date().toISOString().slice(0, 10), quelle: 'Simulation' }; return 'nur Simulation, nicht gespeichert'; }
+      lag = { tau_s: +j.tau_s.toFixed(4), sd_s: +j.sd_s.toFixed(4), n: j.n, schritte_s: j.steps?.map((v) => +v.toFixed(4)), at: new Date().toISOString().slice(0, 10), methode: '50-%-Durchgang der Kraft nach schnellen Wegsprüngen, Median' };
+      writeFileSync(lagFile, JSON.stringify(lag, null, 2) + '\n');
+      console.log(`HX711-Verzögerung gespeichert: ${lag.tau_s} s (${lag.n} Sprünge) -> calibration/hx711-verzoegerung.json`);
+      return 'gespeichert';
+    },
+    // Versuchseinstellungen dauerhaft speichern, damit sie Neustarts und Updates überleben.
+    '/prefs': (body) => {
+      const j = JSON.parse(body);
+      const keys = ['target', 'v', 'hold', 'cycles', 'lim', 'win', 'slowF', 'slowV', 'slowAuto', 'jogStep'];
+      const clean = {};
+      for (const k of keys) if (k in j) clean[k] = j[k];
+      prefs = clean;
+      if (!sim) {
+        mkdirSync(join(root, 'calibration'), { recursive: true });
+        writeFileSync(prefsFile, JSON.stringify(clean, null, 2) + '\n');
+      }
+      return 'ok';
+    },
+  };
+  // SAVED nach der DONE/STOP-Zeile an die Seite geben (gleicher Weg wie Arduino-Zeilen).
+  const pageLink = {
+    ...link,
+    onLine: (fn) => link.onLine((line) => { fn(line); while (emitToPage.length) fn(emitToPage.shift()); }),
+  };
+  const allowed = /^(status|help|tare( -?\d+)?|zero|release|ping|x|!|win \d+|(lim|v|a) [0-9.]+|slow \d+ [0-9.]+( [01])?|(jog|go) -?\d+|run \d+ \d+ \d+)$/;
+  startBridge({ link: pageLink, pageFile, allowed, httpPort: Number(args.find((a) => /^\d+$/.test(a)) ?? 8766), title: sim ? 'Bandversuch (SIMULATION)' : 'Bandversuch', heartbeat: true, keep: (line) => /^(BandTest|STATUS)/.test(line), greeting, routes });
+}
+
+// Simulator für BandTest: gleiche Befehle und Zeilen, Gummiband mit Durchhang, Hysterese und Relaxation.
+// Nur zum Testen der Seite ohne Arduino. Die Kurven sind erfunden.
+function simLink() {
+  const listeners = [];
+  const out = (line) => { for (const fn of listeners) fn(line); };
+  const s = { pos: 0, posF: 0, target: 0, moving: false, win: 4000, lim: 10, v: 1200, a: 80000, tared: false, zeroRaw: 0, hold: false, running: false, phase: 'I', runTarget: 0, holdMs: 0, holdUntil: 0, cycles: 0, cycle: 0, tare: 0, tareSum: 0, slow: 0, slowF: 0, slowA: 0, legSlow: false, legMaxF: 0, moveStart: 0 };
+  let kRing = [], kRef = 0, kRefN = 0, kBad = 0;
+  const fHist = []; // wahre Kraft im 10-ms-Raster: Mittel über 400 ms (HX711-Filter, 200 ms Verzögerung)
+  const band = { slack: 3.2, h: 0, relax: 1, last: 0 }; // Durchhang in mm, Hysterese 0..1, Relaxationsfaktor
+  const offset = -71345;
+  const mmpp = 0.0025;
+  const status = () => out(`STATUS pos=${s.pos} win=${s.win} lim=${s.lim.toFixed(2)} v=${s.v} a=${s.a} slow=${s.slow} slowF=${s.slowF} slowA=${s.slowA} tared=${+s.tared} sensor=1 hold=${+s.hold} busy=${+(s.moving || s.running)} mmpp=${mmpp.toFixed(4)} cpn=-10863.1 vmax=6000`);
+  const stopAll = (why) => { s.moving = false; s.running = false; s.phase = 'I'; if (s.pos === 0) s.hold = false; out(`STOP ${why} pos=${s.pos}`); };
+  const force = (relaxStep = false) => {
+    const x = s.pos * mmpp - band.slack;
+    const dx = s.pos * mmpp - band.last;
+    band.last = s.pos * mmpp;
+    if (dx > 0) { band.h = Math.max(0, band.h - dx / 1.5); band.relax = Math.min(1, band.relax + dx / 2); }
+    if (dx < 0) band.h = Math.min(1, band.h - dx / 1.5);
+    if (relaxStep && s.phase === 'H') band.relax += (0.94 - band.relax) * 0.035;
+    const f = x > 0 ? (0.5 * x + 0.004 * x * x) * (1 - 0.18 * band.h) * band.relax : 0;
+    return f + (Math.random() - 0.5) * 0.008;
+  };
+  const startMove = (target) => {
+    if (Math.abs(target) > s.win) return 'ERR window: Ziel ausserhalb, win erhoehen';
+    if (target > s.pos && s.tared && !(Math.abs(force()) < s.lim)) return 'ERR Kraftgrenze erreicht, nur zurueck';
+    s.target = target; s.posF = s.pos; s.moving = target !== s.pos; s.hold = true; s.moveStart = Date.now() - t0;
+    return null;
+  };
+  const leg = (target, phase) => {
+    s.phase = phase; s.legSlow = false;
+    if (phase === 'L') { s.legMaxF = 0; kRing = []; kRef = 0; kRefN = 0; kBad = 0; }
+    const e = startMove(target); if (e) { out(e); stopAll('Ablauf abgebrochen'); }
+  };
+  const t0 = Date.now();
+  let lastF = 0;
+  let tick = 0;
+  setInterval(() => {
+    let pps = 0;
+    if (s.moving) {
+      pps = s.running && s.phase === 'L' && s.slow > 0 && s.legSlow ? s.slow : s.v;
+      const step = pps * 0.01;
+      const rem = s.target - s.posF;
+      s.posF += Math.sign(rem) * Math.min(step, Math.abs(rem));
+      s.pos = Math.round(s.posF);
+      if (s.pos === s.target) { s.posF = s.target; s.moving = false; out(`M,${s.moveStart},${Date.now() - t0},${s.pos}`); if (!s.running && s.pos === 0) s.hold = false; }
+    }
+    const sample = (++tick % 10 === 0);
+    fHist.push(force(sample));
+    if (fHist.length > 40) fHist.shift();
+    if (sample) {
+      const f = fHist.reduce((a, b) => a + b, 0) / fHist.length;
+      const raw = Math.round(offset + f * -10863.1);
+      if (s.tare) { s.tareSum += raw; if (--s.tare === 0) { s.zeroRaw = Math.round(s.tareSum / 16); s.tared = true; out(`OK tare raw=${s.zeroRaw}`); } }
+      const fz = s.tared ? ((raw - s.zeroRaw) / -10863.1).toFixed(4) : '';
+      out(`D,${Date.now() - t0},${s.pos},${raw},${fz},${s.running ? s.phase : s.moving ? 'J' : 'I'},${s.running ? s.cycle : 0},${pps}`);
+      lastF = Number(fz) || 0;
+      if (s.moving && s.target > s.pos && s.tared && Math.abs(lastF) >= s.lim) stopAll('Kraftgrenze');
+      if (s.running && s.tared && (s.phase === 'L' || s.phase === 'H')) {
+        if (lastF > s.legMaxF) s.legMaxF = lastF;
+        if (s.legMaxF >= 0.5 && lastF < 0.5 * s.legMaxF) stopAll('Riss erkannt');
+      }
+      if (s.running && s.moving && s.tared && s.phase === 'L' && s.slow > 0 && !s.legSlow) {
+        if (s.slowF > 0 && lastF >= s.slowF) { s.legSlow = true; out(`INFO langsam (Kraft) pos=${s.pos}`); }
+        else if (s.slowA) {
+          kRing.push([s.pos, lastF]);
+          if (kRing.length > 4) kRing.shift();
+          if (kRing.length === 4 && lastF >= 1.0) {
+            const ds = (kRing[3][0] - kRing[0][0]) * mmpp;
+            if (ds >= 0.15) {
+              const k = (kRing[3][1] - kRing[0][1]) / ds;
+              if (kRefN < 6) { if (k > 0.05) { kRef = (kRef * kRefN + k) / (kRefN + 1); kRefN++; } }
+              else if (k < 0.60 * kRef) { if (++kBad >= 2) { s.legSlow = true; out(`INFO Knick erkannt pos=${s.pos} k=${k.toFixed(2)} ref=${kRef.toFixed(2)}`); } }
+              else { kBad = 0; kRef = 0.88 * kRef + 0.12 * k; }
+            }
+          }
+        }
+      }
+    }
+    if (s.running && !s.moving) {
+      if (s.phase === 'L') { s.phase = 'H'; s.holdUntil = Date.now() + s.holdMs; }
+      else if (s.phase === 'H' && Date.now() >= s.holdUntil) leg(0, 'U');
+      else if (s.phase === 'U') {
+        if (s.cycle < s.cycles) { s.cycle++; out(`CYCLE ${s.cycle}`); leg(s.runTarget, 'L'); }
+        else { s.running = false; s.phase = 'I'; s.hold = false; out(`DONE cycles=${s.cycles} pos=${s.pos}`); }
+      }
+    }
+  }, 10);
+  setTimeout(() => { out('BandTest bereit (SIMULATION). Kein Arduino angeschlossen.'); status(); }, 300);
+  const handle = (line) => {
+    const [cmd, a1, a2, a3] = line.trim().split(/\s+/);
+    if (cmd === 'ping') return;
+    if (cmd === 'x' || cmd === '!') return stopAll('operator');
+    if (cmd === 'status') return status();
+    if (s.moving || s.running) return out('ERR busy: erst x senden');
+    const n = Number(a1);
+    if (cmd === 'tare') {
+      if (a1 !== undefined) { s.zeroRaw = n; s.tared = true; s.tare = 0; out(`OK tare set=${s.zeroRaw}`); }
+      else { s.tare = 16; s.tareSum = 0; out('OK tare laeuft (ca. 2 s)'); }
+    }
+    else if (cmd === 'zero') { s.pos = 0; s.posF = 0; band.last = 0; out('OK zero'); }
+    else if (cmd === 'win') { s.win = n; out('OK win'); }
+    else if (cmd === 'lim') { s.lim = n; out('OK lim'); }
+    else if (cmd === 'v') { s.v = n; out('OK v'); }
+    else if (cmd === 'a') { s.a = n; out('OK a'); }
+    else if (cmd === 'slow') { s.slow = n; s.slowF = Number(a2); s.slowA = Number(a3) ? 1 : 0; out('OK slow'); }
+    else if (cmd === 'jog' || cmd === 'go') { const e = startMove(cmd === 'jog' ? s.pos + n : n); if (e) out(e); }
+    else if (cmd === 'run') {
+      if (!s.tared) return out('ERR erst Tara & Nullpunkt setzen');
+      if (s.pos !== 0) return out('ERR run startet nur bei Weg 0: go 0');
+      Object.assign(s, { runTarget: n, holdMs: Number(a2), cycles: Number(a3), cycle: 1, running: true });
+      out(`RUN target=${n} v=${s.v} a=${s.a} hold=${a2} cycles=${a3} lim=${s.lim.toFixed(2)} slow=${s.slow} slowF=${s.slowF} slowA=${s.slowA}`);
+      out('CYCLE 1');
+      leg(n, 'L');
+    } else if (cmd === 'release') { s.hold = false; out('OK release'); }
+    else out('ERR unbekannter Befehl, help');
+  };
+  return { label: 'Simulation', onLine: (fn) => listeners.push(fn), write: handle, close: () => {} };
 }
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -486,7 +799,8 @@ switch (cmd) {
   case 'selftest': await selftest(portArg, rest.includes('--confirm')); break;
   case 'sync': if (existsSync(cliPath)) syncEditorConfig({ quiet: true }); break; // vor setup: nichts zu tun, kein Fehler
   case 'serial': await serial(rest, portArg); break;
-  case 'tune': await tune(rest, portArg); break;
+  case 'tune': tune(rest, portArg); break;
+  case 'measure': measure(rest, portArg); break;
   case 'monitor': monitor(rest[0] ?? '115200', portArg); break;
   default:
     console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('//')).map((l) => l.slice(3)).join('\n'));

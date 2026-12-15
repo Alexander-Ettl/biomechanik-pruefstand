@@ -17,6 +17,7 @@ Alles läuft über ein Node-Skript ohne Zusatzpakete. Keine Arduino IDE, kein Pl
 | Hochladen (Port automatisch) | `node scripts/arduino.mjs upload <Sketch>` |
 | Serielle Ausgabe | `node scripts/arduino.mjs monitor` (115200 Baud, blockiert, nur kurz nutzen) |
 | Motor einstellen (Fiepen, Frequenz, Rampe) | `node scripts/arduino.mjs tune`, dann die ausgegebene Adresse im Browser öffnen (Sketch `MotorTune`, Seite `docs/Motor-Tuning.html`) |
+| Bandversuch live (Kraft über Weg, CSV in `messungen/`) | `node scripts/arduino.mjs measure`, dann die ausgegebene Adresse öffnen (Sketch `BandTest`, Seite `docs/Bandversuch.html`). Ohne Arduino: `measure --sim` |
 | Serielle Sitzung für Agents | `node scripts/arduino.mjs serial --send "r" --until "Regex" --timeout 15000` (Texte senden, Ausgabe läuft fortlaufend, endet bei Muster oder Zeitlimit) |
 
 **Boards:** Mega 2560 und Uno R3 werden am Port erkannt (`ports` zeigt das Board). `upload` und `serial` nehmen automatisch das Board des angeschlossenen Arduinos, `compile` ohne Arduino den Mega. Mit `--board uno` oder `--board mega` erzwingen. Der Build liegt je Board in `.build/<board>/<Sketch>`. Alle Sketches passen auf beide Boards.
@@ -50,7 +51,7 @@ Der Arduino ist **optional**. Er wandert im Team zwischen den Rechnern, nicht je
 
 ## Sicherheit am Prüfstand
 
-- Nie ohne Rückfrage den Motorsketch (`MotorJogTest`, `MotorTune`, `LoadCellMotorTest`, `BenchRig`) hochladen oder Befehle senden, die den Motor fahren. Der Prüfstand hat keine Endschalter, jemand muss daneben stehen.
+- Nie ohne Rückfrage den Motorsketch (`MotorJogTest`, `MotorTune`, `LoadCellMotorTest`, `BenchRig`, `BandTest`) hochladen oder Befehle senden, die den Motor fahren. Der Prüfstand hat keine Endschalter, jemand muss daneben stehen.
 - Lesende Sketches (`LoadCellTest`, `LoadCellCalibration`) dürfen nach Absprache hochgeladen werden.
 - Aufbau, Verdrahtung und Kalibrierung: `docs/Aufbau-und-Tests.md`.
 

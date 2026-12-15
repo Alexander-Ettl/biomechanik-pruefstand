@@ -42,131 +42,206 @@
   ol, ul { margin:6px 0 6px 20px; padding:0; }
   .kv { display:flex; flex-wrap:wrap; gap:6px 18px; font-size:13px; }
   .kv b { font-variant-numeric:tabular-nums; }
+
+  /* 16:9-Dashboard: drei Spalten, genau eine Bildschirmhöhe ab 1200 x 640 */
+  header { position:static; height:52px; padding:0 16px; gap:16px; }
+  header h1 { flex:none; font-size:17px; }
+  header .sub { color:var(--mute); font-size:13px; }
+  header .kv { font-size:13px; color:var(--mute); }
+  .grow { flex:1; }
+  #stop { padding:8px 24px; font-size:15px; }
+  .dash { max-width:none; display:grid; grid-template-columns:340px minmax(0, 1.35fr) minmax(0, 1fr); gap:12px; padding:12px; margin:0; }
+  .col { display:flex; flex-direction:column; gap:12px; min-width:0; min-height:0; }
+  section { padding:12px 14px; }
+  section.warn { font-size:13px; padding:10px 12px; }
+  .grow-card { display:flex; flex-direction:column; flex:1 1 0; min-height:0; }
+  .grow-card > * { flex:none; }
+  .scroll { flex:1 1 0 !important; min-height:60px; overflow:auto; }
+  #autoBox { overflow:auto; }
+  h2 { display:flex; align-items:center; gap:8px; }
+  h3 { font-size:13px; margin:14px 0 6px; color:var(--mute); text-transform:uppercase; letter-spacing:.05em; }
+  .pane > h3:first-child { margin-top:2px; }
+  .btns.tight { margin:0; } .btns.tight button { padding:4px 10px; font-size:13px; }
+  button.big { flex:1 0 100%; padding:11px; font-size:15px; font-weight:600; }
+  .grid2, .grid3 { display:grid; grid-template-columns:1fr 1fr; gap:8px 10px; margin:10px 0 8px; }
+  .grid3 { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+  .f { display:grid; gap:3px; font-size:12px; color:var(--mute); min-width:0; }
+  .f i { font-style:normal; opacity:.75; }
+  .f.wide2 { grid-column:1 / -1; }
+  .chk { display:block; font-size:13px; color:var(--mute); margin:4px 0; }
+  .empty { padding:24px 8px; text-align:center; color:var(--mute); font-size:13px; }
+  #atTable:not(:empty) + .empty { display:none; }
+  canvas { height:170px; }
+  #atSpectrum { height:150px; }
+  .tabcard { padding-top:6px; }
+  .tabs { display:flex; gap:2px; border-bottom:1px solid var(--line); margin-bottom:10px; }
+  .tabs [role=tab] { border:0; border-bottom:2px solid transparent; border-radius:0; margin-bottom:-1px; background:none; color:var(--mute); font-weight:600; font-size:14px; padding:8px 8px; white-space:nowrap; }
+  .tabs [role=tab][aria-selected=true] { color:var(--ink); border-bottom-color:var(--acc); }
+  .pane { flex:1 1 0 !important; min-height:0; overflow:auto; }
+  .logpane { display:flex; flex-direction:column; gap:8px; }
+  .logpane[hidden] { display:none; }
+  .logpane #log { flex:1; height:auto; min-height:120px; }
+  .row { grid-template-columns:130px minmax(60px, 1fr) 80px; }
+  .row.two { grid-template-columns:130px 1fr; }
+  @media (min-width:1200px) and (min-height:640px) {
+    body { height:100vh; overflow:hidden; display:flex; flex-direction:column; }
+    .dash { flex:1; min-height:0; }
+  }
+  @media not ((min-width:1200px) and (min-height:640px)) {
+    .dash { grid-template-columns:minmax(0, 1fr); }
+    header { flex-wrap:wrap; height:auto; padding:8px 16px; }
+    .grow-card, .scroll, .pane { flex:none !important; }
+    .tabcard { height:640px; }
+  }
+  @media (min-width:1200px) and (max-height:820px) {
+    canvas { height:130px; } #atSpectrum { height:110px; }
+    .intro { display:none; }
+    button.big { padding:8px; }
+    section { padding:10px 12px; }
+    .dash, .col { gap:10px; } .dash { padding:10px; }
+  }
 </style>
 </head>
 <body>
 <header>
-  <h1>Motor-Tuning (A4988)</h1>
-  <span id="state">nicht verbunden</span>
-  <button id="stop" title="Esc">STOPP</button>
-</header>
-<main>
-
-<section class="warn wide">
-  <b>Kein Endschalter.</b> Der Weg ist durch das Fenster (±<span id="winShow">?</span> Pulse um den Nullpunkt) begrenzt. Bänder und Last ab, Motorschalter in Reichweite, Platz auf beiden Seiten.
-  Stopp: Taste oben oder <kbd>Esc</kbd>. Schließt du diese Seite, hält der Server den Motor an.
-  <div class="kv" style="margin-top:6px">
+  <h1>Motor-Tuning</h1>
+  <span class="sub">A4988 · 1/16-Mikroschritt</span>
+  <div class="kv">
     <span>Position <b id="sPos">–</b> Pulse</span><span>Schritt <b id="sDeg">–</b>°</span>
-    <span>Zustand <b id="sBusy">–</b></span><span>Mikroschritt-Pins <b id="sMsPins">–</b></span>
+    <span>Zustand <b id="sBusy">–</b></span><span>MS-Pins <b id="sMsPins">–</b></span>
   </div>
-</section>
+  <span class="grow"></span>
+  <span id="state">nicht verbunden</span>
+  <button id="stop" title="Sofort stoppen (Esc)">STOPP</button>
+</header>
 
-<section>
-  <h2>Einstellungen</h2>
-  <div id="controls"></div>
-  <div class="row two"><label for="hold">Treiber im Stand</label>
-    <select id="hold"><option value="0">aus (kein Fiepen im Stand, kein Haltemoment)</option><option value="1">aktiv halten</option></select></div>
-  <div class="row two"><label for="inv">Richtung</label>
-    <select id="inv"><option value="0">normal</option><option value="1">umgekehrt</option></select></div>
-  <div class="row two"><label for="ms">Mikroschritt</label>
-    <select id="ms"><option>1</option><option>2</option><option>4</option><option>8</option><option>16</option></select></div>
-  <div class="muted" id="msHelp"></div>
-  <details><summary>Fenster (erlaubter Weg)</summary>
-    <div class="row"><label for="window">Fenster ±Pulse</label><input id="window" type="number" min="1" max="2000" value="400"><button id="winSet">setzen</button></div>
-    <div class="row two"><label></label><label class="muted"><input type="checkbox" id="winFree"> ohne Grenze (bis 1 000 000): <b>nur</b> bei vom Schlitten abgekoppeltem Motor</label></div>
-  </details>
-  <div class="msg" id="msg"></div>
-</section>
+<main class="dash">
+  <div class="col">
+    <section class="warn">
+      <b>Kein Endschalter.</b> Weg auf ±<span id="winShow">?</span> Pulse um den Nullpunkt begrenzt. Bänder ab, Motorschalter in Reichweite. Stopp: Taste oben oder <kbd>Esc</kbd>.
+    </section>
 
-<section>
-  <h2>Fahren</h2>
-  <div class="btns">
-    <button id="bBack">◀ zurück</button><button id="bFwd">vor ▶</button>
-    <button id="bGo" class="main">Hin und zurück</button><button id="bLoop">Dauerlauf</button>
-    <button id="bZero">Nullpunkt hier</button><button id="bStatus">Status</button>
+    <section id="autoBox" class="grow-card">
+      <h2>Auto-Tuning</h2>
+      <div class="muted intro">Mikrofon neben den Motor, Schlitten in die Mitte, Bänder ab. Ein Klick misst Hintergrund, sucht, wiederholt die Besten und übernimmt den besten Wert. Seite im Vordergrund lassen.</div>
+      <div class="btns">
+        <button id="bAuto" class="main big">Auto-Tuning starten</button>
+        <button id="bAutoStop" disabled>Abbrechen</button><button id="bHome">Zum Nullpunkt</button>
+      </div>
+      <div class="msg" id="atMsg" aria-live="polite"></div>
+      <div class="grid2">
+        <label class="f"><span>Frequenz von <i>Pulse/s</i></span><input id="atF1" type="number" value="200" min="20" required></label>
+        <label class="f"><span>bis <i>Pulse/s</i></span><input id="atF2" type="number" value="1200" min="20" required></label>
+        <label class="f"><span>Anzahl Frequenzen</span><input id="atK" type="number" value="10" min="2" max="30"></label>
+        <label class="f" title="Nur Einstellungen mit mindestens dieser Geschwindigkeit können gewinnen"><span>Mindest-Tempo <i>mm/s</i></span><input id="atMin" type="number" value="0" min="0" step="0.5"></label>
+        <label class="f wide2"><span>Beschleunigungen <i>Pulse/s²</i></span><input id="atA" type="text" value="10000, 40000"></label>
+      </div>
+      <div class="muted">Messgrenze <b><span id="tuningMax"></span> Pulse/s</b> = 3 mm/s, mindestens 3,3 Wägezellen-Werte pro mm. Wertung: A-Pegel plus Zuschlag für Pfeiftöne, kleiner ist besser.</div>
+      <details><summary>weitere Optionen</summary>
+        <div class="grid2">
+          <label class="f"><span>Fahrstrecke max. <i>Pulse</i></span><input id="atN" type="number" value="2400" min="100" max="32000"></label>
+          <label class="f"><span>Messdauer je Einstellung <i>s</i></span><input id="atT" type="number" value="3" min="1" max="10"></label>
+          <label class="f"><span>Wiederholungen der besten 3</span><input id="atR" type="number" value="2" min="0" max="5"></label>
+        </div>
+        <label class="chk"><input type="checkbox" id="atRefine" checked> um die besten Frequenzen herum verfeinern</label>
+        <label class="chk"><input type="checkbox" id="atIdle" checked> Stand-Fiepen messen (Treiber aktiv oder aus)</label>
+      </details>
+    </section>
   </div>
-  <div class="muted">Dauerlauf endet nur mit Stopp. Jede Fahrt: Rampe hoch, Fahrfrequenz, Rampe runter.</div>
-  <h2 style="margin-top:14px">Sweep (Resonanzen finden)</h2>
-  <div class="row two"><label for="swF1">von (Pulse/s)</label><input id="swF1" type="number" value="100" min="10" required></div>
-  <div class="row two"><label for="swF2">bis (Pulse/s)</label><input id="swF2" type="number" value="800" min="10" required></div>
-  <div class="row two"><label for="swK">Schritte</label><input id="swK" type="number" value="12" min="2" max="200"></div>
-  <div class="btns"><button id="bSweep" class="main">Sweep starten</button></div>
-  <div class="msg muted" id="swHint" aria-live="polite"></div>
-</section>
 
-<section class="wide">
-  <h2>Mikrofon und Spektrum</h2>
-  <div class="btns">
-    <button id="bMic">Mikrofon starten</button>
-    <button id="bFloor" disabled>Hintergrund messen (3 s)</button>
-    <button id="bMeasure" disabled class="main">Jetzt messen (2 s)</button>
+  <div class="col">
+    <section>
+      <h2>Mikrofon <span class="grow"></span>
+        <span class="btns tight"><button id="bMic">Mikrofon an</button><button id="bFloor" disabled title="Hintergrund 3 s messen">Hintergrund</button><button id="bMeasure" disabled class="main" title="2 s messen">Messen</button></span></h2>
+      <canvas id="spec" width="1000" height="200"></canvas>
+      <div class="kv" style="margin-top:6px">
+        <span>lauteste Frequenz <b id="aPeak">–</b></span><span>Pegel <b id="aLevel">–</b></span><span>Hintergrund <b id="aFloor">–</b></span>
+      </div>
+      <div class="msg muted" id="micMsg">Das Mikrofon des Rechners (nah am Motor) macht Einstellungen vergleichbar. Pegel sind relativ, nur untereinander vergleichen. Rauschunterdrückung wird abgeschaltet.</div>
+    </section>
+
+    <section class="grow-card">
+      <h2>Ergebnis Auto-Tuning</h2>
+      <div class="scroll"><table id="atTable"></table>
+        <div class="empty" id="atEmpty">Die Geräuschwertung je Frequenz und Beschleunigung erscheint hier, sobald das Auto-Tuning läuft.</div></div>
+      <div class="msg" id="atBest"></div>
+      <div id="atSpectrumBox" hidden>
+        <canvas id="atSpectrum" width="1000" height="200" role="img" aria-label="Frequenzspektrum von Fahrt und Hintergrund, A-bewertet"></canvas>
+        <div class="muted">Spektrum der besten Einstellung · Blau = Fahrt · Grau = Hintergrund · Gelb = auffälligster Pfeifton</div>
+      </div>
+    </section>
   </div>
-  <canvas id="spec" width="1000" height="200"></canvas>
-  <div class="kv" style="margin-top:6px">
-    <span>lauteste Frequenz <b id="aPeak">–</b></span><span>Pegel <b id="aLevel">–</b></span><span>Hintergrund <b id="aFloor">–</b></span>
+
+  <div class="col">
+    <section class="grow-card tabcard">
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tabMan" aria-controls="paneMan" aria-selected="true">Handbetrieb</button>
+        <button role="tab" id="tabRes" aria-controls="paneRes" aria-selected="false">Messprotokoll</button>
+        <button role="tab" id="tabLog" aria-controls="paneLog" aria-selected="false">Konsole</button>
+        <button role="tab" id="tabHelp" aria-controls="paneHelp" aria-selected="false">Anleitung</button>
+      </div>
+
+      <div class="pane" id="paneMan" role="tabpanel" aria-labelledby="tabMan">
+        <h3>Fahren</h3>
+        <div class="btns">
+          <button id="bBack">◀ zurück</button><button id="bFwd">vor ▶</button>
+          <button id="bGo" class="main">Hin und zurück</button><button id="bLoop">Dauerlauf</button>
+          <button id="bZero">Nullpunkt hier</button><button id="bStatus">Status</button>
+        </div>
+        <div class="muted">Dauerlauf endet nur mit Stopp. Jede Fahrt: Rampe hoch, Fahrfrequenz, Rampe runter.</div>
+        <h3>Einstellungen</h3>
+        <div id="controls"></div>
+        <div class="row two"><label for="hold">Treiber im Stand</label>
+          <select id="hold"><option value="0">aus (kein Fiepen, kein Haltemoment)</option><option value="1">aktiv halten</option></select></div>
+        <div class="row two"><label for="inv">Richtung</label>
+          <select id="inv"><option value="0">normal</option><option value="1">umgekehrt</option></select></div>
+        <div class="row two"><label for="ms">Mikroschritt</label>
+          <select id="ms"><option>1</option><option>2</option><option>4</option><option>8</option><option>16</option></select></div>
+        <div class="muted" id="msHelp"></div>
+        <details><summary>Fenster (erlaubter Weg)</summary>
+          <div class="row"><label for="window">Fenster ±Pulse</label><input id="window" type="number" min="1" max="32000" value="6400"><button id="winSet">setzen</button></div>
+          <div class="row two"><label></label><label class="muted"><input type="checkbox" id="winFree"> ohne Grenze (bis 1 000 000): <b>nur</b> bei vom Schlitten abgekoppeltem Motor</label></div>
+        </details>
+        <div class="msg" id="msg"></div>
+        <h3>Sweep (Resonanzen finden)</h3>
+        <div class="grid3">
+          <label class="f"><span>von <i>Pulse/s</i></span><input id="swF1" type="number" value="200" min="10" required></label>
+          <label class="f"><span>bis <i>Pulse/s</i></span><input id="swF2" type="number" value="1200" min="10" required></label>
+          <label class="f"><span>Schritte</span><input id="swK" type="number" value="12" min="2" max="200"></label>
+        </div>
+        <div class="btns"><button id="bSweep" class="main">Sweep starten</button></div>
+        <div class="msg muted" id="swHint" aria-live="polite"></div>
+        <div id="sweepBox" hidden>
+          <h3>Sweep-Ergebnis</h3>
+          <table class="bars" id="sweepTable"></table>
+          <div class="msg" id="sweepBest"></div>
+        </div>
+      </div>
+
+      <div class="pane" id="paneRes" role="tabpanel" aria-labelledby="tabRes" hidden>
+        <div class="row" style="grid-template-columns:1fr auto"><input id="note" type="text" placeholder="Notiz, zum Beispiel: leise bei 1/16"><button id="bSave">Messung sichern</button></div>
+        <table id="results"></table>
+        <div class="btns"><button id="bCsv">Als CSV laden</button><button id="bClear">Protokoll leeren</button></div>
+      </div>
+
+      <div class="pane logpane" id="paneLog" role="tabpanel" aria-labelledby="tabLog" hidden>
+        <div id="log"></div>
+        <div class="row" style="grid-template-columns:1fr auto"><input id="cmdLine" type="text" placeholder="Befehl, zum Beispiel: f 800" autocomplete="off"><button id="cmdSend">senden</button></div>
+      </div>
+
+      <div class="pane" id="paneHelp" role="tabpanel" aria-labelledby="tabHelp" hidden>
+        <ol>
+          <li><b>Frequenz:</b> „Hin und zurück“ bei verschiedenen Fahrfrequenzen fahren und hören. Der <b>Sweep</b> und das <b>Auto-Tuning</b> machen das automatisch, wenn das Mikrofon läuft.</li>
+          <li><b>Resonanzen meiden:</b> Eine Frequenz mit hohem Pegel ist eine Resonanz. Eine etwas andere Frequenz ist oft deutlich leiser.</li>
+          <li><b>Rampe:</b> Eine sanfte Beschleunigung macht Start und Stopp leiser.</li>
+          <li><b>Mikroschritt:</b> MS1/2/3 liegen seit 2026-12-15 fest an VDD (1/16). Der Wert hier ist nur eine Notiz für die Winkel- und mm/s-Angaben.</li>
+          <li><b>Im Stand:</b> „Treiber im Stand aus“ beseitigt das Fiepen im Stillstand. Der Motor hält dann aber nichts mehr fest.</li>
+          <li><b>Strom:</b> Weniger Strom (Vref am Poti) ist leiser, aber schwächer. Nur so weit absenken, dass der Motor nie Schritte verliert.</li>
+        </ol>
+        <div class="muted">Chopper-Frequenz und Zerfallsmodus des A4988 sind fest. Ein Rest-Fiepen bleibt. Ein TMC2208/TMC2209 ist deutlich leiser.</div>
+      </div>
+    </section>
   </div>
-  <div class="msg muted" id="micMsg">Der Arduino kann nicht hören. Das Mikrofon des Rechners (am besten nah am Motor, ein Handy-Mikro tut es auch) macht Einstellungen vergleichbar. Pegel sind relativ, nur untereinander vergleichen. Rauschunterdrückung wird abgeschaltet.</div>
-</section>
-
-<section class="wide" id="sweepBox" hidden>
-  <h2>Sweep-Ergebnis</h2>
-  <table class="bars" id="sweepTable"></table>
-  <div class="msg" id="sweepBest"></div>
-</section>
-
-<section class="wide" id="autoBox">
-  <h2>Auto-Tuning (vollautomatisch)</h2>
-  <div class="muted">Mikrofon neben den Motor legen, Schlitten in die Mitte, Bänder und Last ab. Motorschalter in Reichweite halten und den Lauf beobachten. Ein Klick startet die Hintergrundmessung, die Suche und die Wiederholungen. Die Seite übernimmt den besten Wert automatisch. Seite im Vordergrund lassen.</div>
-  <div class="row two"><label for="atF1">Frequenz von (Pulse/s)</label><input id="atF1" type="number" value="200" min="20" required></div>
-  <div class="row two"><label for="atF2">Frequenz bis (Pulse/s)</label><input id="atF2" type="number" value="800" min="20" required></div>
-  <div class="row two"><label for="atK">Anzahl Frequenzen</label><input id="atK" type="number" value="10" min="2" max="30"></div>
-  <div class="muted" style="margin:4px 0">Messgrenze für Auto-Tuning und Sweep: <b>bis <span id="tuningMax"></span> Pulse/s</b>. Darüber fuhr der Schlitten beim Test im Vollschritt kaum noch. Bei versetztem Mikrofon einen neuen Lauf starten.</div>
-  <div class="muted">Die Wertung kombiniert den A-bewerteten Pegel mit einem Zuschlag für ausgeprägte Pfeiftöne. Kleinere Werte sind besser.</div>
-  <div class="row two"><label for="atMin">Mindest-Geschwindigkeit (mm/s)</label><input id="atMin" type="number" value="0" min="0" step="0.5" title="Nur Einstellungen mit mindestens dieser Geschwindigkeit können gewinnen"></div>
-  <div class="row two"><label for="atA">Beschleunigungen</label><input id="atA" type="text" value="5000, 15000"></div>
-  <details><summary>weitere Optionen</summary>
-    <div class="row two"><label for="atN">Fahrstrecke max. (Pulse)</label><input id="atN" type="number" value="600" min="100" max="2000"></div>
-    <div class="row two"><label for="atT">Messdauer je Einstellung (s)</label><input id="atT" type="number" value="3" min="1" max="10"></div>
-    <div class="row two"><label for="atR">Wiederholungen der besten 3</label><input id="atR" type="number" value="2" min="0" max="5"></div>
-    <div class="row two"><label></label><label class="muted"><input type="checkbox" id="atRefine" checked> um die besten Frequenzen herum verfeinern</label></div>
-    <div class="row two"><label></label><label class="muted"><input type="checkbox" id="atIdle" checked> Stand-Fiepen messen (Treiber aktiv oder aus)</label></div>
-  </details>
-  <div class="btns"><button id="bAuto" class="main">Auto-Tuning starten</button><button id="bAutoStop" disabled>Abbrechen</button><button id="bHome">Zum Nullpunkt fahren</button></div>
-  <div class="msg" id="atMsg" aria-live="polite"></div>
-  <table id="atTable"></table>
-  <div class="msg" id="atBest"></div>
-  <div id="atSpectrumBox" hidden>
-    <h3>Spektrum der besten Einstellung</h3>
-    <canvas id="atSpectrum" width="1000" height="200" role="img" aria-label="Frequenzspektrum von Fahrt und Hintergrund, A-bewertet"></canvas>
-    <div class="muted">Blau = Fahrt · Grau = Hintergrund · Gelb = auffälligster Pfeifton, falls erkannt</div>
-  </div>
-</section>
-
-<section class="wide">
-  <h2>Messprotokoll</h2>
-  <div class="row" style="grid-template-columns:150px 1fr 120px"><label for="note">Notiz</label><input id="note" type="text" placeholder="zum Beispiel: Hören: leise bei 1/16"><button id="bSave">Messung sichern</button></div>
-  <table id="results"></table>
-  <div class="btns"><button id="bCsv">Als CSV laden</button><button id="bClear">Protokoll leeren</button></div>
-</section>
-
-<section class="wide">
-  <h2>Anleitung</h2>
-  <ol>
-    <li><b>Treiber und Motor ruhen:</b> Fahre „Hin und zurück“ bei verschiedenen <b>Fahrfrequenzen</b> und höre. Notiere, wo er heult. Der <b>Sweep</b> macht das automatisch, wenn das Mikrofon läuft.</li>
-    <li><b>Frequenz meiden:</b> Eine Frequenz mit hohem Pegel ist eine Resonanz. Eine etwas andere Frequenz ist oft deutlich leiser.</li>
-    <li><b>Rampe:</b> Eine sanfte Beschleunigung (zum Beispiel 2000 bis 5000) macht Start und Stopp leiser.</li>
-    <li><b>Mikroschritt:</b> Höhere Teilung (1/8, 1/16) ist deutlich leiser. Sie muss am Treiber (<code>MS1/2/3</code> auf 5 V) eingestellt sein. Sind die Pins nicht am Arduino, trage den Wert hier nur ein, damit die Winkel stimmen.</li>
-    <li><b>Im Stand:</b> „Treiber im Stand aus“ beseitigt das Fiepen im Stillstand. Der Motor hält dann aber nichts mehr fest.</li>
-    <li><b>Strom:</b> Weniger Strom (Vref am Poti) ist leiser, aber schwächer. Nur so weit absenken, dass der Motor nie Schritte verliert.</li>
-  </ol>
-  <div class="muted">Grenze: Die Chopper-Frequenz und der Zerfallsmodus des A4988 sind fest und per Programm nicht einstellbar. Ein Rest-Fiepen bleibt. Ein TMC2208/TMC2209 ist deutlich leiser.</div>
-</section>
-
-<section class="wide">
-  <h2>Protokoll</h2>
-  <div id="log"></div>
-  <div class="row" style="grid-template-columns:1fr 100px"><input id="cmdLine" type="text" placeholder="Befehl, zum Beispiel: f 800" autocomplete="off"><button id="cmdSend">senden</button></div>
-</section>
 </main>
 
 <script>
@@ -175,7 +250,7 @@ const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const DEMO = params.has('demo');
 const TOKEN = params.get('t') || '';
-const TUNING_MAX = 800;
+const TUNING_MAX = 1200; // 1/16-Mikroschritt: 3 mm/s, darüber zu wenige Wägezellen-Werte pro mm
 const inTuningRange = (f) => Number.isFinite(f) && f <= TUNING_MAX;
 for (const id of ['swF1', 'swF2', 'atF1', 'atF2']) $(id).max = TUNING_MAX;
 $('tuningMax').textContent = TUNING_MAX;
@@ -195,7 +270,7 @@ class BridgeTransport {
 class DemoTransport {
   constructor(onLine, onState) {
     this.onLine = onLine; this.t = null;
-    this.s = { f: 800, a: 4000, v0: 100, n: 200, pause: 300, ms: 1, mspins: 0, hold: 0, inv: 0, window: 400, free: 0, pos: 0, busy: 0 };
+    this.s = { f: 800, a: 40000, v0: 100, n: 1600, pause: 300, ms: 16, mspins: 0, hold: 0, inv: 0, window: 6400, free: 0, pos: 0, busy: 0 };
     setTimeout(() => { onState('Demo (ohne Arduino)'); onLine('MotorTune bereit (Demo).'); this.status(); }, 50);
   }
   status() { const s = this.s; this.onLine(`STATUS f=${s.f} a=${s.a} v0=${s.v0} n=${s.n} pause=${s.pause} ms=${s.ms} mspins=${s.mspins} hold=${s.hold} inv=${s.inv} window=${s.window} free=${s.free} pos=${s.pos} busy=${s.busy} deg=${(1.8 / s.ms).toFixed(4)}`); }
@@ -231,10 +306,10 @@ class DemoTransport {
 
 // ---------- Einstellungen ----------
 const CONTROLS = [
-  { id: 'f', label: 'Fahrfrequenz (Pulse/s)', min: 10, max: 3000, step: 10 },
-  { id: 'a', label: 'Beschleunigung (Pulse/s²)', min: 0, max: 50000, step: 250 },
-  { id: 'v0', label: 'Startfrequenz (Pulse/s)', min: 10, max: 3000, step: 10 },
-  { id: 'n', label: 'Länge einer Fahrt (Pulse)', min: 1, max: 2000, step: 1 },
+  { id: 'f', label: 'Fahrfrequenz (Pulse/s)', min: 10, max: 6000, step: 10 },
+  { id: 'a', label: 'Beschleunigung (Pulse/s²)', min: 0, max: 400000, step: 1000 },
+  { id: 'v0', label: 'Startfrequenz (Pulse/s)', min: 10, max: 6000, step: 10 },
+  { id: 'n', label: 'Länge einer Fahrt (Pulse)', min: 1, max: 32000, step: 10 },
   { id: 'pause', label: 'Pause (ms)', min: 0, max: 5000, step: 50 },
 ];
 const st = {}; // letzter STATUS vom Arduino
@@ -598,9 +673,9 @@ function renderAuto() {
   const t = $('atTable'), all = [...auto.res.values()];
   const fs = [...new Set(all.map((r) => r.f))].sort((x, y) => x - y), as = [...new Set(all.map((r) => r.a))].sort((x, y) => x - y);
   const v = all.map((r) => r.score), lo = Math.min(...v), hi = Math.max(...v);
-  let h = '<caption>Geräuschwertung je Einstellung</caption><tr><th>Pulse/s</th><th>mm/s</th>' + as.map((a) => `<th>a = ${a}</th>`).join('') + '</tr>';
+  let h = '<caption>Geräuschwertung je Einstellung</caption><tr><th>Pulse/s</th><th>mm/s</th><th title="Wägezelle 10 Werte/s">Punkte/mm</th>' + as.map((a) => `<th>a = ${a}</th>`).join('') + '</tr>';
   for (const f of fs) {
-    h += `<tr><td>${f}</td><td>${mmps(f).toFixed(1)}</td>`;
+    h += `<tr><td>${f}</td><td>${mmps(f).toFixed(1)}</td><td>${(10 / mmps(f)).toFixed(1)}</td>`;
     for (const a of as) {
       const r = auto.res.get(`${f}|${a}`);
       if (!r) { h += '<td>–</td>'; continue; }
@@ -624,8 +699,8 @@ async function autoTune() {
   if (f1 > f2) { setAt('Die Startfrequenz darf höchstens so groß wie die Endfrequenz sein.', 'err'); return; }
   const fs = geomSteps(f1, f2, +count.value);
   const nMax = +distance.value || 600;
-  const as = [...new Set(parseList($('atA').value))].filter((a) => Number.isInteger(a) && a <= 50000);
-  if (!as.length) { setAt('Mindestens eine Beschleunigung zwischen 1 und 50000 eingeben.', 'err'); return; }
+  const as = [...new Set(parseList($('atA').value))].filter((a) => Number.isInteger(a) && a <= 400000);
+  if (!as.length) { setAt('Mindestens eine Beschleunigung zwischen 1 und 400000 eingeben.', 'err'); return; }
   auto.running = true; auto.abort = false; auto.res = new Map(); auto.best = null;
   $('bAuto').disabled = true; $('bAutoStop').disabled = false; $('atBest').textContent = ''; $('atTable').innerHTML = ''; $('atSpectrumBox').hidden = true;
   let ownsRun = false;
@@ -659,7 +734,7 @@ async function autoTune() {
           if (f < f1 * 0.8 || f > Math.min(TUNING_MAX, f2 * 1.1) || auto.res.has(key) || seen.has(key)) continue;
           seen.add(key); await measureCfg(f, a, 'Verfeinern');
         }
-        for (const fac of [0.5, 2]) { const a = Math.min(50000, Math.max(500, Math.round(b.a * fac))), key = `${b.f}|${a}`; if (a === b.a || auto.res.has(key) || seen.has(key)) continue; seen.add(key); await measureCfg(b.f, a, 'Verfeinern'); }
+        for (const fac of [0.5, 2]) { const a = Math.min(400000, Math.max(2000, Math.round(b.a * fac))), key = `${b.f}|${a}`; if (a === b.a || auto.res.has(key) || seen.has(key)) continue; seen.add(key); await measureCfg(b.f, a, 'Verfeinern'); }
       }
     }
     const finalists = topN(3);
@@ -673,7 +748,7 @@ async function autoTune() {
     checkAutoAbort();
     auto.best = b; renderAuto();
     const tone = b.toneHz ? ` Auffälligster Pfeifton bei ${Math.round(b.toneHz)} Hz.` : '';
-    $('atBest').innerHTML = `<b>${b.f} Pulse/s</b> (${mmps(b.f).toFixed(1)} mm/s) bei <b>${b.a} Pulse/s²</b>. Wertung ${b.score.toFixed(1)} aus ${b.level.toFixed(1)} dB(A) über Hintergrund und ${b.penalty.toFixed(1)} dB Tonzuschlag.${tone} ${idleTxt}`;
+    $('atBest').innerHTML = `<b>${b.f} Pulse/s</b> (${mmps(b.f).toFixed(1)} mm/s, ${(10 / mmps(b.f)).toFixed(1)} Messpunkte/mm) bei <b>${b.a} Pulse/s²</b>. Wertung ${b.score.toFixed(1)} aus ${b.level.toFixed(1)} dB(A) über Hintergrund und ${b.penalty.toFixed(1)} dB Tonzuschlag.${tone} ${idleTxt}`;
     drawBestSpectrum(b.spectrum, auto.background, b.toneHz);
     setAt('Fertig. Beste Einstellung übernommen.', 'ok');
   } catch (e) {
@@ -686,6 +761,12 @@ async function autoTune() {
   }
 }
 $('bAuto').onclick = autoTune;
+// Reiter rechts
+const TABS = [['tabMan', 'paneMan'], ['tabRes', 'paneRes'], ['tabLog', 'paneLog'], ['tabHelp', 'paneHelp']];
+for (const [tab] of TABS) $(tab).addEventListener('click', () => {
+  for (const [t, p] of TABS) { $(t).setAttribute('aria-selected', String(t === tab)); $(p).hidden = t !== tab; }
+  if (tab === 'tabLog') $('log').scrollTop = $('log').scrollHeight;
+});
 $('bAutoStop').onclick = stopMotion;
 $('bHome').onclick = async () => {
   try {

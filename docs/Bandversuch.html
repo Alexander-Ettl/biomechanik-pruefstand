@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bandversuch · Kraft–Weg</title>
+<style>
+  :root {
+    --bg:#f3f4f6; --card:#fff; --ink:#15181c; --mute:#5d6873; --line:#e0e4e9; --grid:#edf0f3; --soft:#f6f7f9;
+    --acc:#1d5fd1; --load:#1d5fd1; --hold:#7a5cd6; --unload:#d9701a; --live:#8b97a3; --band:#c2551b;
+    --warn:#c4321c; --warnbg:#fdecea; --ok:#1f8a4c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#0f1216; --card:#181c22; --ink:#e7ebf0; --mute:#97a3af; --line:#2a313a; --grid:#222830; --soft:#1e232a;
+      --acc:#5b9dff; --load:#5b9dff; --hold:#a68cf0; --unload:#f09a4a; --live:#6f7b87; --band:#e07a45;
+      --warn:#ff6b5e; --warnbg:#3a1816; --ok:#4cc38a;
+    }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  button, input, select { font:inherit; color:inherit; }
+  .tab { font-variant-numeric:tabular-nums; }
+
+  .top { display:flex; align-items:center; gap:14px; height:52px; padding:0 18px; background:var(--card); border-bottom:1px solid var(--line); }
+  .top h1 { margin:0; font-size:17px; letter-spacing:-.01em; }
+  .top .sub { color:var(--mute); font-size:13px; }
+  .grow { flex:1; }
+  .pill { display:inline-flex; align-items:center; gap:7px; font-size:13px; color:var(--mute); padding:4px 10px; border:1px solid var(--line); border-radius:999px; white-space:nowrap; }
+  .pill::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--live); }
+  .pill.on::before { background:var(--ok); }
+  .pill.sim::before { background:var(--hold); }
+  .stop { background:var(--warn); color:#fff; border:0; border-radius:9px; padding:8px 26px; font-weight:700; font-size:15px; letter-spacing:.05em; cursor:pointer; }
+  .stop:disabled { opacity:.35; cursor:not-allowed; }
+  .stop:focus-visible { outline:3px solid color-mix(in srgb, var(--warn) 45%, transparent); outline-offset:2px; }
+
+  /* Meldung über dem Inhalt, verschiebt das Layout nicht */
+  .simbar { padding:7px 18px; background:repeating-linear-gradient(135deg, #6d4fd0 0 14px, #5f43c2 14px 28px); color:#fff; font-size:13px; text-align:center; }
+  .simbar code { background:rgba(255,255,255,.18); padding:1px 5px; border-radius:4px; font-size:12px; }
+  .banner { display:none; position:fixed; z-index:20; top:62px; left:50%; transform:translateX(-50%); max-width:min(760px, 90vw); padding:10px 16px; border-radius:10px; background:var(--warnbg); color:var(--warn); font-weight:600; box-shadow:0 6px 24px rgba(0,0,0,.18); }
+  .banner.show { display:block; }
+
+  /* Dashboard: drei Spalten, genau eine Bildschirmhöhe (16:9 ab 1200 x 640) */
+  .layout { display:grid; grid-template-columns:300px minmax(0, 1.45fr) minmax(0, 1fr); gap:12px; padding:12px; }
+  .side, .center, .right { display:flex; flex-direction:column; gap:12px; min-width:0; min-height:0; }
+  .grow-card { display:flex; flex-direction:column; flex:1 1 0; min-height:0; }
+  .plotbox { position:relative; flex:1 1 0; min-height:0; }
+  .plotbox > svg, .plotbox > .empty { position:absolute; inset:0; width:100%; height:100%; }
+  .kwcard .tablewrap { max-height:132px; overflow:auto; }
+  .tabcard { flex:0 0 38%; display:flex; flex-direction:column; min-height:0; }
+  .pane { flex:1; min-height:0; overflow:auto; }
+  @media (min-width:1200px) and (min-height:640px) {
+    body { height:100vh; overflow:hidden; display:flex; flex-direction:column; }
+    .layout { flex:1; min-height:0; }
+    .side { overflow-y:auto; scrollbar-width:thin; }
+  }
+  @media not ((min-width:1200px) and (min-height:640px)) {
+    .layout { grid-template-columns:minmax(0, 1fr); }
+    .plotbox { flex:none; height:clamp(300px, 56vw, 560px); }
+    #chartT { height:400px; }
+    .tabcard { flex:none; height:420px; }
+  }
+
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .card h2 { margin:0 0 8px; font-size:14px; display:flex; align-items:center; gap:8px; }
+  .card h2 .num { display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; background:var(--ink); color:var(--card); font-size:11px; }
+  .muted { color:var(--mute); font-size:13px; }
+  .hint { margin:0 0 10px; font-size:13px; color:var(--mute); line-height:1.4; }
+
+  /* Live-Werte */
+  .readouts { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .ro .lbl { display:block; font-size:12px; color:var(--mute); text-transform:uppercase; letter-spacing:.06em; }
+  .ro .val b { font-size:30px; font-weight:650; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+  .ro .val small { color:var(--mute); font-size:14px; margin-left:2px; }
+  .meter { position:relative; height:6px; margin:8px 0 6px; border-radius:3px; background:var(--grid); overflow:hidden; }
+  .meter div { position:absolute; inset:0 auto 0 0; width:0; background:var(--load); border-radius:3px; transition:width .15s; }
+  .meter.high div { background:var(--warn); }
+  .meta { display:flex; justify-content:space-between; font-size:13px; color:var(--mute); }
+  .phase { font-weight:600; color:var(--ink); }
+  .phase::before { content:""; display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:6px; background:var(--live); vertical-align:0; }
+  .phase[data-p="L"]::before { background:var(--load); }
+  .phase[data-p="H"]::before { background:var(--hold); }
+  .phase[data-p="U"]::before { background:var(--unload); }
+
+  /* Bedienung */
+  .field { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:8px; }
+  .field label { color:var(--mute); font-size:13px; }
+  .fields { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-bottom:8px; }
+  .f { display:grid; gap:3px; font-size:12px; color:var(--mute); white-space:nowrap; min-width:0; }
+  .f i { font-style:normal; opacity:.75; }
+  .est { font-size:12px; color:var(--mute); margin:-2px 0 8px; }
+  .est b { color:var(--ink); }
+  .inp { display:flex; align-items:center; gap:6px; }
+  .unit { color:var(--mute); font-size:12px; min-width:30px; }
+  input[type=number] { width:100%; min-width:0; padding:5px 8px; border:1px solid var(--line); border-radius:8px; background:var(--soft); text-align:right; font-variant-numeric:tabular-nums; }
+  .field input[type=number] { width:64px; }
+  input[type=number]:focus-visible, button:focus-visible, select:focus-visible { outline:2px solid var(--acc); outline-offset:1px; }
+  .f .chk { display:flex; align-items:center; justify-content:center; gap:6px; min-height:31px; padding:4px 8px; border:1px solid var(--line); border-radius:8px; background:var(--soft); cursor:pointer; color:var(--ink); font-size:13px; }
+  .f .chk input { margin:0; accent-color:var(--acc); }
+  .btn { padding:7px 12px; border:1px solid var(--line); border-radius:9px; background:var(--soft); cursor:pointer; }
+  .btn:hover:not(:disabled) { border-color:color-mix(in srgb, var(--acc) 50%, var(--line)); }
+  .btn.primary { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  .btn.wide { width:100%; padding:10px; font-size:15px; }
+  .btn.small { padding:3px 9px; font-size:12px; border-radius:7px; cursor:pointer; }
+  .btn:disabled { opacity:.45; cursor:not-allowed; }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  .jog .btn { white-space:nowrap; }
+  .jog { display:grid; grid-template-columns:1fr 88px 1fr; gap:8px; align-items:center; margin-top:8px; }
+  .jog select { width:100%; padding:6px 4px; border:1px solid var(--line); border-radius:8px; background:var(--soft); }
+  .msg { min-height:1.4em; font-size:13px; margin-top:8px; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .msg.err { color:var(--warn); } .msg.ok { color:var(--ok); }
+
+  .tabs { display:flex; align-items:center; gap:4px; margin:-4px 0 8px; border-bottom:1px solid var(--line); }
+  .corr { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:400; color:var(--mute); white-space:nowrap; }
+  .corr:has(input:disabled) { opacity:.5; }
+  .lagval { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
+  .lagval b { font-size:22px; }
+  .tabs [role=tab] { padding:6px 10px 8px; border:0; border-bottom:2px solid transparent; margin-bottom:-1px; background:none; color:var(--mute); font-weight:600; font-size:14px; cursor:pointer; }
+  .tabs [role=tab][aria-selected=true] { color:var(--ink); border-bottom-color:var(--acc); }
+  .paneact { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; }
+
+  /* Diagramme */
+  .chart { width:100%; height:auto; display:block; }
+  .chart text { font-family:system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .legend { display:flex; flex-wrap:wrap; align-items:center; gap:4px 14px; font-size:13px; color:var(--mute); margin:-2px 0 4px; }
+  .legend span::before { content:""; display:inline-block; width:16px; height:3px; border-radius:2px; margin-right:6px; vertical-align:middle; background:var(--c); }
+  .legend span.cyc::before { width:10px; height:10px; border-radius:3px; vertical-align:-1px; }
+  .legend span.ref { opacity:.65; }
+  .legend span.ref::before { width:10px; height:10px; border-radius:3px; vertical-align:-1px; opacity:.55; }
+  .legend span.dot::before { width:8px; height:8px; border-radius:50%; }
+  .legend span.dash::before { background:repeating-linear-gradient(90deg, var(--c) 0 5px, transparent 5px 8px); }
+  .legend span.dotted::before { height:3px; background:radial-gradient(circle, var(--c) 1.3px, transparent 1.4px) 0 50%/5px 3px repeat-x; }
+  .legend .sep { width:1px; height:12px; background:var(--line); }
+  .legend .sep::before { display:none; }
+  [data-cyc], .ref-path { transition:opacity .12s ease; }
+  #legFs [data-cyc], #kw tr[data-cyc], svg [data-cyc] { cursor:pointer; }
+  body.dim-cyc svg [data-cyc]:not(.hi) { opacity:.10; }
+  body.dim-cyc svg .ref-path { opacity:.07; }
+  body.dim-cyc svg path[data-cyc].hi:not(.hit) { stroke-width:3.2; }
+  body.dim-cyc #legFs [data-cyc]:not(.hi) { opacity:.22; }
+  body.dim-cyc #kw tr[data-cyc]:not(.hi) { opacity:.32; }
+  body.dim-cyc #kw tr[data-cyc].hi { background:color-mix(in srgb, var(--acc) 12%, transparent); }
+  .exp { display:flex; gap:6px; }
+  .empty { display:grid; place-items:center; padding:24px; text-align:center; color:var(--mute); }
+
+  table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+  th, td { padding:5px 8px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+  th:first-child, td:first-child { text-align:left; }
+  th { position:sticky; top:0; background:var(--card); color:var(--mute); font-weight:500; font-size:12px; cursor:help; }
+  th small { display:block; font-weight:400; }
+  .tablewrap { overflow-x:auto; }
+
+  .runs { list-style:none; margin:0; padding:0; }
+  .runs li { display:grid; grid-template-columns:auto 1fr auto; gap:10px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); }
+  .runs li:last-child { border-bottom:0; }
+  .runs .name { text-align:left; background:none; border:0; padding:0; cursor:pointer; font-weight:600; }
+  .runs li.sel .name { color:var(--acc); }
+  .runs .info { display:block; font-size:12px; color:var(--mute); font-weight:400; }
+  .swatch { width:12px; height:12px; border-radius:3px; display:inline-block; vertical-align:-1px; margin-right:6px; }
+
+  #log { margin:0; padding:10px; border-radius:8px; background:var(--soft); font:12px/1.4 ui-monospace, monospace; white-space:pre-wrap; }
+  details summary { cursor:pointer; color:var(--mute); font-size:13px; }
+  kbd { font:12px ui-monospace, monospace; padding:1px 5px; border:1px solid var(--line); border-radius:4px; }
+  .howto { margin:8px 0 0; padding-left:20px; font-size:13px; display:grid; gap:4px; }
+  /* Niedrige 16:9-Fenster: dichter setzen (am Ende, damit es die Grundregeln überschreibt) */
+  @media (min-width:1200px) and (max-height:820px) {
+    .hint { display:none; }
+    .ro .val b { font-size:24px; }
+    .ro .lbl { font-size:11px; }
+    .meter { margin:6px 0 4px; }
+    .card h2 { margin-bottom:6px; }
+    .card { padding:10px 12px; }
+    .layout, .side, .center, .right { gap:10px; }
+    .layout { padding:10px; }
+    .fields { gap:4px 10px; }
+    .btn.wide { padding:8px; }
+  }
+  @media (min-width:1200px) and (max-height:700px) {
+    .top { height:46px; }
+    .card { padding:8px 11px; }
+    .layout, .side, .center, .right { gap:8px; }
+    .layout { padding:8px; }
+    .fields { gap:3px 8px; margin-bottom:5px; }
+    .f { gap:2px; font-size:11px; }
+    input[type=number] { padding:3px 6px; font-size:13px; }
+    .f .chk { min-height:25px; padding:2px 6px; font-size:12px; }
+    .ro .val b { font-size:22px; }
+    .est { margin:0 0 6px; }
+    .btn { padding:4px 9px; font-size:13px; }
+    .btn.wide { padding:6px; font-size:14px; }
+    .pair, .jog { margin-top:5px; }
+    .msg { margin-top:4px; min-height:1.2em; }
+    .lagval { margin-bottom:4px; }
+    .lagval b { font-size:18px; }
+    .howto { margin:4px 0 0; font-size:12px; gap:2px; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Bandversuch</h1>
+  <span class="sub">Kraft–Weg-Messung · Sketch BandTest</span>
+  <span class="grow"></span>
+  <span id="conn" class="pill">nicht verbunden</span>
+  <button id="stop" class="stop" title="Sofort stoppen (Esc)">STOPP</button>
+</header>
+<div id="simbar" class="simbar" hidden><b>SIMULATION</b> · kein Arduino verbunden: Der Motor fährt nicht, alle Kraft- und Wegwerte sind erfunden. Für echte Messungen <code>BandTest</code> hochladen und <code>node scripts/arduino.mjs measure</code> ohne <code>--sim</code> starten.</div>
+<div id="banner" class="banner" role="alert"></div>
+
+<main class="layout">
+  <aside class="side">
+    <section class="card live" aria-label="Live-Werte">
+      <div class="readouts">
+        <div class="ro"><span class="lbl">Kraft</span><span class="val"><b id="vF">–</b><small>N</small></span></div>
+        <div class="ro"><span class="lbl">Weg</span><span class="val"><b id="vS">–</b><small>mm</small></span></div>
+      </div>
+      <div class="meter" id="meter" title="Kraft im Verhältnis zur Kraftgrenze"><div id="meterBar"></div></div>
+      <div class="meta"><span id="vPhase" class="phase" data-p="I">Stand</span><span>Grenze <b id="vLim" class="tab">–</b> N</span></div>
+    </section>
+
+    <section class="card">
+      <h2><span class="num">1</span>Vorbereiten</h2>
+      <p class="hint">Band auflegen (locker oder vorgespannt) → <b>Weg = 0 hier</b>. Tara nur einmal bei <b>freier Zelle</b>.</p>
+      <div class="jog" style="margin-top:0">
+        <button class="btn hw" id="bJogM" title="Richtung Wägezelle, entspannt">◀ Zelle</button>
+        <select id="jogStep" aria-label="Schrittweite">
+          <option value="0.2">0,2 mm</option><option value="1" selected>1 mm</option><option value="5">5 mm</option>
+        </select>
+        <button class="btn hw" id="bJogP" title="Richtung Motor, spannt das Band">Motor ▶</button>
+      </div>
+      <div class="pair">
+        <button class="btn hw" id="bZero" title="Setzt nur den Weg auf 0,00 mm. Eine vorhandene Vorspannung bleibt als echte Kraft erhalten.">Weg = 0 hier</button>
+        <button class="btn hw" id="bTare" title="Nur bei freier Zelle (ohne Band)! Speichert den Leerlauf-Nullpunkt dauerhaft für alle Neustarts.">Tara (Zelle frei)</button>
+      </div>
+      <div class="est" id="tareInfo" style="margin:6px 0 0">Tara: noch nicht gespeichert</div>
+    </section>
+
+    <section class="card">
+      <h2><span class="num">2</span>Versuch</h2>
+      <div class="fields">
+        <label class="f"><span>Ziel-Weg <i>mm</i></span><input id="inTarget" type="number" min="0.5" max="80" step="0.5" value="30"></label>
+        <label class="f"><span>Tempo <i>mm/s</i></span><input id="inV" type="number" min="0.1" max="15" step="0.1" value="3"></label>
+        <label class="f"><span>Halten <i>s</i></span><input id="inHold" type="number" min="0" max="600" step="1" value="5"></label>
+        <label class="f"><span>Zyklen</span><input id="inCycles" type="number" min="1" max="50" step="1" value="3"></label>
+        <label class="f"><span>Grenze <i>N</i></span><input id="inLim" type="number" min="0.5" max="100" step="0.5" value="10"></label>
+        <label class="f" title="Kein Endschalter. Der Schlitten verlässt das Fenster um den Nullpunkt nicht."><span>Fenster ± <i>mm</i></span><input id="inWin" type="number" min="1" max="80" step="1" value="50"></label>
+        <label class="f" title="Bremst beim Spannen ab dieser Kraft auf „Tempo dort“ (Entspannen fährt immer voll schnell). 0 = aus."><span>Langsam ab <i>N</i></span><input id="inSlowF" type="number" min="0" max="100" step="0.5" value="0"></label>
+        <label class="f" title="Langsames Tempo beim Spannen (ab Kraft oder bei erkanntem Knick). 0,6 mm/s = 240 Pulse/s."><span>Langsam <i>mm/s</i></span><input id="inSlowV" type="number" min="0.1" max="15" step="0.1" value="0.6"></label>
+        <label class="f" title="Bremst beim Spannen automatisch auf „Tempo dort“, sobald ein Knick (Steifigkeitsabfall) erkannt wird. Entspannen bleibt voll schnell."><span>Bei Knick</span><span class="chk"><input id="inSlowAuto" type="checkbox" checked> Auto</span></label>
+      </div>
+      <div class="est">ca. <b id="estDur" class="tab">–</b> · <b id="estPts" class="tab">–</b> Pkt./Weg</div>
+      <button class="btn primary wide hw" id="bRun">Versuch starten</button>
+      <div class="pair">
+        <button class="btn hw" id="bHome">Zurück auf 0</button>
+        <button class="btn hw" id="bRelease" title="Treiber aus. Nur bei schlaffem Band, sonst zieht das Band den Schlitten zurück.">Treiber aus</button>
+      </div>
+      <div class="msg" id="msg" aria-live="polite"></div>
+    </section>
+  </aside>
+
+  <div class="center">
+    <section class="card grow-card">
+      <h2>Kraft über Weg <span class="grow"></span>
+        <label class="corr" title="Ordnet jeder Kraft den Weg von τ Sekunden vorher zu (HX711-Verzögerung, Reiter „Verzögerung“)"><input type="checkbox" id="corr" checked disabled> Verzögerung ausgleichen <span id="corrTau" class="tab"></span></label>
+        <span class="exp"><button class="btn small" data-exp="fs-svg">SVG</button><button class="btn small" data-exp="fs-png">PNG</button><button class="btn small" id="bCsv">CSV</button></span></h2>
+      <div class="legend" id="legFs"></div>
+      <div class="plotbox" id="chartFs"></div>
+    </section>
+
+    <section class="card kwcard">
+      <h2>Kennwerte je Zyklus <span class="grow"></span><span class="muted" id="kwName"></span></h2>
+      <div class="tablewrap"><table id="kw"></table></div>
+    </section>
+  </div>
+
+  <div class="right">
+    <section class="card grow-card">
+      <h2>Versuchsablauf über die Zeit <span class="grow"></span>
+        <span class="exp"><button class="btn small" data-exp="t-svg">SVG</button><button class="btn small" data-exp="t-png">PNG</button></span></h2>
+      <div class="plotbox" id="chartT"></div>
+    </section>
+
+    <section class="card tabcard">
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tabRuns" aria-controls="paneRuns" aria-selected="true">Messungen</button>
+        <button role="tab" id="tabLag" aria-controls="paneLag" aria-selected="false">Verzögerung</button>
+        <button role="tab" id="tabSetup" aria-controls="paneSetup" aria-selected="false">Aufbau</button>
+        <button role="tab" id="tabLog" aria-controls="paneLog" aria-selected="false">Protokoll</button>
+      </div>
+      <div class="pane" id="paneRuns" role="tabpanel" aria-labelledby="tabRuns">
+        <div class="paneact"><span class="muted">Häkchen: im Diagramm zeigen</span><label class="btn small" for="fileIn">CSV laden</label><input id="fileIn" type="file" accept=".csv,text/csv" multiple hidden></div>
+        <ul class="runs" id="runs"></ul>
+        <div class="muted" id="runsEmpty">Noch kein Versuch. Der Server speichert jeden Versuch als CSV in <code>messungen/</code>. Gespeicherte Versuche lassen sich hier laden und übereinanderlegen, auch ohne Arduino.</div>
+      </div>
+      <div class="pane" id="paneLag" role="tabpanel" aria-labelledby="tabLag" hidden>
+        <div class="lagval"><span class="muted">HX711-Verzögerung τ</span><b id="lagVal" class="tab">nicht gemessen</b><span class="muted" id="lagInfo"></span></div>
+        <p class="hint">Der HX711 filtert seine Werte. Dadurch hinkt die Kraft dem Weg hinterher, bei 3 mm/s um mehrere Zehntel Millimeter, und Spann- und Entspannkurve rücken künstlich auseinander. Der Ausgleich ordnet jeder Kraft den Weg von τ Sekunden vorher zu. τ hängt nur vom HX711 ab, nicht vom Band: Einmal messen genügt, der Wert gilt für alle Rechner.</p>
+        <ol class="howto">
+          <li>Einmal ohne Band <b>Tara (Zelle frei)</b> setzen (wird gespeichert), dann Band auflegen und <b>Weg = 0 hier</b> drücken.</li>
+          <li><b>Verzögerung messen</b>: Der Schlitten spannt bis 1 N vor, springt 8-mal schnell um ±0,5 mm (10 mm/s) und fährt auf 0 zurück. Dauer etwa 45 s.</li>
+        </ol>
+        <button class="btn primary hw" id="bLag" style="margin-top:8px">Verzögerung messen</button>
+        <div class="msg" id="lagMsg" aria-live="polite"></div>
+        <div class="muted" id="lagSteps"></div>
+      </div>
+      <div class="pane" id="paneSetup" role="tabpanel" aria-labelledby="tabSetup" hidden>
+        <div class="paneact"><span class="muted">Skizze für die Arbeit</span><span class="exp"><button class="btn small" data-exp="setup-svg">SVG</button><button class="btn small" data-exp="setup-png">PNG</button></span></div>
+        <div id="setup"></div>
+        <ol class="howto">
+          <li>Einmal ohne Band tarieren (wird gespeichert), dann Band auflegen und <b>Weg = 0 hier</b> drücken.</li>
+          <li>Der Schlitten fährt mit konstanter Geschwindigkeit zum Motor und spannt das Band bis zum Ziel-Weg.</li>
+          <li>Halten: Die Kraft sinkt bei gleichem Weg (Relaxation).</li>
+          <li>Zurück auf 0. Die Entspannkurve liegt unter der Spannkurve (Hysterese).</li>
+        </ol>
+      </div>
+      <div class="pane" id="paneLog" role="tabpanel" aria-labelledby="tabLog" hidden><div id="log"></div></div>
+    </section>
+  </div>
+</main>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const token = new URLSearchParams(location.search).get('t');
+const online = Boolean(token);
+const fmt = (v, d = 2) => Number.isFinite(v) ? (Math.abs(v) < 0.5 * 10 ** -d ? 0 : v).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–';
+const PH_NAME = { L: 'Spannen', H: 'Halten', U: 'Entspannen', J: 'Fahrt', I: 'Stand' };
+const RUN_COLORS = ['#1d5fd1', '#d9701a', '#2a9d5c', '#b8336a', '#7a5cd6', '#0e8a8a', '#9c6b16', '#c4321c'];
+const CYCLE_DARK = ['#5b9dff', '#f09a4a', '#4cc38a', '#e86a9e', '#a68cf0', '#3ec5c5', '#deb84d', '#ff6b5e'];
+// Feste helle Farben für Exporte (Arbeit, Druck).
+const PRINT = { bg: '#ffffff', ink: '#15181c', mute: '#5d6873', grid: '#e9ecef', axis: '#9aa4ae', load: '#1d5fd1', hold: '#7a5cd6', unload: '#d9701a', live: '#8b97a3', band: '#c2551b', soft: '#f3f4f6', cycles: RUN_COLORS };
+
+const st = { lag: null, mmpp: 0.0025, vmax: 6000, lim: NaN, tared: false, busy: false, phase: 'I', F: NaN, s: NaN, connected: false, winSent: false };
+const live = [];          // Fahrten von Hand: {t, s, F, ph, cyc}
+const runs = [];          // {id, name, params, points, status, saved, show, color}
+let current = null;       // laufender Versuch
+let selected = null;      // angezeigter Versuch
+let runNo = 0;
+let hoverCyc = null;      // aktuell per Maus hervorgehobener Zyklus
+
+// ---------- Diagramme (SVG) ----------
+function niceStep(span, n) {
+  const raw = span / n, mag = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw * 0.999);
+}
+function stepDecimals(step) { const s = String(+step.toPrecision(3)); return s.includes('.') ? s.split('.')[1].length : 0; }
+function domain(vals, minSpan, zero = true) {
+  let lo = vals.length ? Math.min(...vals) : 0, hi = vals.length ? Math.max(...vals) : minSpan;
+  if (zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+  if (hi - lo < minSpan) hi = lo + minSpan;
+  const pad = (hi - lo) * 0.06;
+  return [lo < 0 ? lo - pad : lo, hi + pad];
+}
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// Zeichnet ein Diagramm in das Rechteck o.x/o.y/o.w/o.h und gibt SVG-Text zurück.
+function plot(o, th) {
+  const fs = o.fs;
+  const L = o.x + fs * 4.4, R = o.x + o.w - fs * 1.0, T = o.y + fs * 0.9, B = o.y + o.h - (o.noXLabel ? fs * 1.8 : fs * 3.4);
+  const [x0, x1] = o.xd, [y0, y1] = o.yd;
+  const sx = (v) => L + (v - x0) / (x1 - x0) * (R - L);
+  const sy = (v) => B - (v - y0) / (y1 - y0) * (B - T);
+  const xs = niceStep(x1 - x0, Math.max(3, Math.round((R - L) / (fs * 6)))), ys = niceStep(y1 - y0, Math.max(3, Math.round((B - T) / (fs * 3.2))));
+  const xd = stepDecimals(xs), yd = stepDecimals(ys);
+  let g = '';
+  for (const b of o.bands ?? []) g += `<rect x="${sx(Math.max(b[0], x0)).toFixed(1)}" y="${T}" width="${Math.max(0, sx(Math.min(b[1], x1)) - sx(Math.max(b[0], x0))).toFixed(1)}" height="${B - T}" fill="${b[2]}"/>`;
+  for (let v = Math.ceil(x0 / xs) * xs; v <= x1 + 1e-9; v += xs) {
+    const X = sx(v).toFixed(1);
+    g += `<line x1="${X}" x2="${X}" y1="${T}" y2="${B}" stroke="${th.grid}"/>`;
+    g += `<text x="${X}" y="${B + fs * 1.35}" font-size="${fs}" fill="${th.mute}" text-anchor="middle">${fmt(v, xd)}</text>`;
+  }
+  for (let v = Math.ceil(y0 / ys) * ys; v <= y1 + 1e-9; v += ys) {
+    const Y = sy(v).toFixed(1);
+    g += `<line x1="${L}" x2="${R}" y1="${Y}" y2="${Y}" stroke="${Math.abs(v) < 1e-9 ? th.axis : th.grid}"/>`;
+    g += `<text x="${L - fs * 0.5}" y="${(+Y + fs * 0.35).toFixed(1)}" font-size="${fs}" fill="${th.mute}" text-anchor="end">${fmt(v, yd)}</text>`;
+  }
+  g += `<line x1="${L}" x2="${R}" y1="${B}" y2="${B}" stroke="${th.axis}"/><line x1="${L}" x2="${L}" y1="${T}" y2="${B}" stroke="${th.axis}"/>`;
+  if (!o.noXLabel) g += `<text x="${(L + R) / 2}" y="${B + fs * 2.9}" font-size="${fs * 1.05}" fill="${th.ink}" text-anchor="middle">${esc(o.xLabel)}</text>`;
+  g += `<text transform="translate(${o.x + fs * 1.1} ${(T + B) / 2}) rotate(-90)" font-size="${fs * 1.05}" fill="${th.ink}" text-anchor="middle">${esc(o.yLabel)}</text>`;
+  g += `<clipPath id="${o.id}"><rect x="${L}" y="${T - 2}" width="${R - L}" height="${B - T + 4}"/></clipPath><g clip-path="url(#${o.id})" fill="none" stroke-linejoin="round" stroke-linecap="round">`;
+  for (const s of o.series) {
+    if (s.pts.length < 2) continue;
+    const d = s.pts.map((p, i) => `${i ? 'L' : 'M'}${sx(p[0]).toFixed(1)} ${sy(p[1]).toFixed(1)}`).join('');
+    const cls = [s.ref ? 'ref-path' : '', o.interactive && s.cyc > 0 && s.cyc === hoverCyc ? 'hi' : ''].filter(Boolean).join(' ');
+    const clsAttr = cls ? ` class="${cls}"` : '';
+    const cycAttr = o.interactive && s.cyc > 0 ? ` data-cyc="${s.cyc}"` : '';
+    g += `<path d="${d}"${clsAttr}${cycAttr} stroke="${s.color}" stroke-width="${s.width ?? fs * 0.17}"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''}${s.opacity ? ` opacity="${s.opacity}"` : ''}/>`;
+    if (o.interactive && s.cyc > 0) g += `<path class="hit" d="${d}" data-cyc="${s.cyc}" stroke="transparent" stroke-width="11" pointer-events="stroke"/>`;
+  }
+  g += '</g>';
+  for (const m of o.marks ?? []) g += `<circle cx="${sx(m[0]).toFixed(1)}" cy="${sy(m[1]).toFixed(1)}" r="${fs * 0.32}"${o.interactive && m[3] > 0 ? ` data-cyc="${m[3]}"${m[3] === hoverCyc ? ' class="hi"' : ''}` : ''} fill="${m[2]}" stroke="${th.bg}" stroke-width="${fs * 0.12}"/>`;
+  if (o.legend?.length) {
+    const lh = fs * 1.45, lw = Math.max(...o.legend.map((l) => l.label.length)) * fs * 0.56 + fs * 3.2;
+    g += `<rect x="${L + fs * 0.6}" y="${T + fs * 0.4}" width="${lw}" height="${lh * o.legend.length + fs * 0.6}" rx="${fs * 0.3}" fill="${th.bg}" opacity="0.92" stroke="${th.grid}"/>`;
+    o.legend.forEach((l, i) => {
+      const y = T + fs * 0.7 + lh * (i + 0.5);
+      g += `<line x1="${L + fs * 1.1}" x2="${L + fs * 2.6}" y1="${y}" y2="${y}" stroke="${l.color}" stroke-width="${fs * 0.2}" stroke-linecap="round"${l.dash ? ` stroke-dasharray="${l.dash}"` : ''}/>`;
+      g += `<text x="${L + fs * 3.0}" y="${y + fs * 0.35}" font-size="${fs * 0.92}" fill="${th.ink}">${esc(l.label)}</text>`;
+    });
+  }
+  return g;
+}
+const svgDoc = (w, h, th, inner, cls = '') => `<svg xmlns="http://www.w3.org/2000/svg" ${cls ? `class="${cls}" ` : ''}viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"><rect width="${w}" height="${h}" fill="${th.bg}"/>${inner}</svg>`;
+
+function screenTheme() {
+  const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim();
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  return { bg: v('--card'), ink: v('--ink'), mute: v('--mute'), grid: v('--grid'), axis: v('--live'), load: v('--load'), hold: v('--hold'), unload: v('--unload'), live: v('--live'), band: v('--band'), soft: v('--soft'), cycles: dark ? CYCLE_DARK : RUN_COLORS };
+}
+
+// Punkte nach Zyklus und Phase in zusammenhängende Linien teilen (der Übergangspunkt gehört zu beiden).
+function segments(points, key, val) {
+  const out = [];
+  let cur = null;
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    if (!Number.isFinite(p.F)) continue;
+    if (!cur || cur.ph !== p.ph || cur.cyc !== p.cyc) {
+      cur = { ph: p.ph, cyc: p.cyc, pts: [] };
+      const prev = points[i - 1];
+      if (prev && Number.isFinite(prev.F)) cur.pts.push([key(prev), val(prev)]);
+      out.push(cur);
+    }
+    cur.pts.push([key(p), val(p)]);
+  }
+  return out;
+}
+const cycleColor = (cyc, th) => th.cycles[(Math.max(1, cyc || 1) - 1) % th.cycles.length];
+const phaseDash = (ph, fs) => (ph === 'U' ? `${fs * 0.55} ${fs * 0.35}` : ph === 'H' ? `${fs * 0.08} ${fs * 0.32}` : '');
+
+// Weg für Plot und Kennwerte: mit Verzögerungsausgleich der korrigierte Weg, sonst der befohlene.
+const hasCorr = () => Boolean(st.lag) || runs.some((r) => r.points.some((p) => Number.isFinite(p.sc)));
+const useCorr = () => hasCorr() && $('corr').checked;
+const S = (p) => (useCorr() && Number.isFinite(p.sc) ? p.sc : p.s);
+function updateCorrUi() {
+  $('corr').disabled = !hasCorr();
+  const tau = st.lag?.tau ?? selected?.tau;
+  $('corrTau').textContent = Number.isFinite(tau) ? `(τ = ${fmt(tau, 3)} s)` : '';
+}
+// Befohlener Weg zu einem früheren Zeitpunkt, linear zwischen den Live-Messpunkten.
+function liveS(ms) {
+  for (let i = live.length - 1; i > 0; i--) {
+    const b = live[i], a = live[i - 1];
+    if (ms >= a.ms && ms <= b.ms) return b.ms === a.ms ? b.s : a.s + (b.s - a.s) * (ms - a.ms) / (b.ms - a.ms);
+    if (ms > b.ms) return b.s;
+  }
+  return live[0]?.s ?? NaN;
+}
+// Korrigierten Weg für einen gespeicherten Lauf nachberechnen (wenn τ erst danach gemessen wird).
+function applyLagToRun(r, tau) {
+  const pts = r.points;
+  for (let i = 0; i < pts.length; i++) {
+    const t = pts[i].t - tau;
+    if (t <= pts[0].t) { pts[i].sc = pts[0].s; continue; }
+    let j = i;
+    while (j > 0 && pts[j - 1].t > t) j--;
+    const a = pts[j - 1], b = pts[j];
+    pts[i].sc = b.t === a.t ? b.s : a.s + (b.s - a.s) * (t - a.t) / (b.t - a.t);
+  }
+  r.tau = tau;
+}
+function shownRuns() { return runs.filter((r) => r.show && r.points.length); }
+function focusRun(shown) {
+  if (!shown.length) return null;
+  if (current && shown.includes(current)) return current;
+  return shown.includes(selected) ? selected : shown.at(-1);
+}
+
+function fsChart(w, h, fs, th, id, withLegend) {
+  const shown = shownRuns();
+  const focus = focusRun(shown);
+  const refs = shown.filter((r) => r !== focus);
+  const sets = shown.length ? [...refs, focus] : [{ points: live.slice(-1500), live: true }];
+  const all = sets.flatMap((r) => r.points).filter((p) => Number.isFinite(p.F));
+  const series = [];
+  for (const r of sets) {
+    const isRef = Boolean(focus && r !== focus);
+    for (const seg of segments(r.points, S, (p) => p.F)) {
+      series.push({
+        pts: seg.pts,
+        cyc: !r.live && !isRef ? seg.cyc : 0,
+        ref: isRef,
+        color: r.live ? th.live : isRef ? th.live : cycleColor(seg.cyc, th),
+        dash: phaseDash(seg.ph, fs),
+        width: fs * (isRef ? 0.14 : 0.19),
+        opacity: isRef ? 0.28 : 0,
+      });
+    }
+  }
+  const cycs = focus ? [...new Set(focus.points.map((p) => p.cyc).filter((c) => c > 0))] : [];
+  const legend = !focus
+    ? (all.length ? [{ label: 'Fahrt von Hand', color: th.live }] : [])
+    : [
+        ...cycs.map((c) => ({ label: `Zyklus ${c}`, color: cycleColor(c, th) })),
+        ...refs.map((r) => ({ label: `Ref: ${r.name}`, color: th.live })),
+        { label: 'Spannen', color: th.ink },
+        { label: 'Entspannen', color: th.ink, dash: phaseDash('U', fs) },
+        { label: 'Halten', color: th.ink, dash: phaseDash('H', fs) },
+      ];
+  const marks = [];
+  if (focus) for (const c of focus.metrics ?? []) if (Number.isFinite(c.sMax)) marks.push([c.sMax, c.fMax, cycleColor(c.c, th), c.c]);
+  const xd = domain([...all.map(S), ...shown.map((r) => r.targetMm ?? 0)], 5), yd = domain(all.map((p) => p.F), 1);
+  return plot({ id, x: 0, y: 0, w, h, fs, xd, yd, xLabel: 'Weg s in mm', yLabel: 'Kraft F in N', series, legend: withLegend ? legend : [], marks, interactive: !withLegend }, th);
+}
+
+function timeChart(w, h, fs, th, idp, withLegend) {
+  const r = focusRun(shownRuns());
+  const pts = r ? r.points : live.slice(-600).map((p) => ({ ...p, t: p.t - (live.at(-600)?.t ?? live[0]?.t ?? 0) }));
+  const bands = [];
+  let hs = null;
+  for (const p of pts) {
+    if (p.ph === 'H' && hs === null) hs = p.t;
+    if (p.ph !== 'H' && hs !== null) { bands.push([hs, p.t, th.hold + '1f']); hs = null; }
+  }
+  if (hs !== null) bands.push([hs, pts.at(-1).t, th.hold + '1f']);
+  const top = withLegend ? fs * 2.4 : 0;
+  let g = '';
+  if (withLegend) {
+    const cycs = r ? [...new Set(pts.map((p) => p.cyc).filter((c) => c > 0))] : [];
+    let x = fs * 4.4;
+    for (const c of cycs) {
+      g += `<rect x="${x}" y="${fs * 0.6}" width="${fs * 1.1}" height="${fs * 0.9}" rx="2" fill="${cycleColor(c, th)}"/><text x="${x + fs * 1.5}" y="${fs * 1.35}" font-size="${fs * 0.92}" fill="${th.ink}">Zyklus ${c}</text>`;
+      x += fs * 6.5;
+    }
+    for (const [l, d] of [['Spannen', ''], ['Halten', phaseDash('H', fs)], ['Entspannen', phaseDash('U', fs)]]) {
+      g += `<line x1="${x}" x2="${x + fs * 1.5}" y1="${fs * 1.05}" y2="${fs * 1.05}" stroke="${th.ink}" stroke-width="${fs * 0.2}" stroke-linecap="round"${d ? ` stroke-dasharray="${d}"` : ''}/><text x="${x + fs * 1.9}" y="${fs * 1.35}" font-size="${fs * 0.92}" fill="${th.ink}">${l}</text>`;
+      x += fs * (l.length * 0.56 + 3.0);
+    }
+  }
+  const xd = domain(pts.map((p) => p.t), 5);
+  xd[0] = Math.max(0, pts[0]?.t ?? 0);
+  const hh = (h - top) / 2;
+  const segS = segments(pts, (p) => p.t, (p) => p.s).map((s) => ({ pts: s.pts, cyc: r ? s.cyc : 0, color: r ? cycleColor(s.cyc, th) : th.live, dash: r ? phaseDash(s.ph, fs) : '' }));
+  const segF = segments(pts, (p) => p.t, (p) => p.F).map((s) => ({ pts: s.pts, cyc: r ? s.cyc : 0, color: r ? cycleColor(s.cyc, th) : th.live, dash: r ? phaseDash(s.ph, fs) : '' }));
+  g += plot({ id: idp + 's', x: 0, y: top, w, h: hh, fs, xd, yd: domain(pts.map((p) => p.s), 5), xLabel: '', yLabel: 's in mm', series: segS, bands, noXLabel: true, interactive: !withLegend }, th);
+  g += plot({ id: idp + 'f', x: 0, y: top + hh, w, h: hh, fs, xd, yd: domain(pts.filter((p) => Number.isFinite(p.F)).map((p) => p.F), 1), xLabel: 'Zeit t in s', yLabel: 'F in N', series: segF, bands, interactive: !withLegend }, th);
+  return g;
+}
+
+// Aufbau-Skizze, Seitenansicht. Maße nur schematisch.
+function setupSketch(th, fs = 17) {
+  const t = (x, y, s, a = 'middle', c = th.ink, wgt = 400, size = fs) => `<text x="${x}" y="${y}" font-size="${size}" font-weight="${wgt}" fill="${c}" text-anchor="${a}">${s}</text>`;
+  const arrow = (x1, y, x2, c) => `<line x1="${x1}" y1="${y}" x2="${x2 - 8}" y2="${y}" stroke="${c}" stroke-width="2.4"/><path d="M${x2} ${y} l-11 -5.5 v11 z" fill="${c}"/>`;
+  let g = `<defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="${th.mute}" stroke-width="1.2"/></pattern></defs>`;
+  // Grundplatte und Schiene
+  g += `<rect x="30" y="214" width="700" height="10" fill="url(#hatch)" opacity=".6"/><line x1="30" y1="214" x2="730" y2="214" stroke="${th.ink}" stroke-width="1.6"/>`;
+  g += `<rect x="250" y="196" width="400" height="18" rx="3" fill="${th.soft}" stroke="${th.ink}" stroke-width="1.4"/>`;
+  // Wägezelle fest
+  g += `<rect x="40" y="96" width="44" height="118" fill="url(#hatch)" stroke="${th.ink}" stroke-width="1.4"/>`;
+  g += `<rect x="84" y="112" width="134" height="26" rx="2" fill="${th.soft}" stroke="${th.ink}" stroke-width="1.6"/>`;
+  g += `<circle cx="132" cy="125" r="5.5" fill="none" stroke="${th.mute}" stroke-width="1.3"/><circle cx="170" cy="125" r="5.5" fill="none" stroke="${th.mute}" stroke-width="1.3"/><rect x="138" y="121" width="26" height="8" fill="none" stroke="${th.mute}" stroke-width="1.1"/>`;
+  g += `<path d="M218 125 h14" stroke="${th.ink}" stroke-width="2.2"/><circle cx="236" cy="125" r="4.5" fill="none" stroke="${th.ink}" stroke-width="2"/>`;
+  // Gummiband
+  g += `<rect x="238" y="119.5" width="136" height="11" rx="5.5" fill="none" stroke="${th.band}" stroke-width="3.4"/>`;
+  // Schlitten mit 90°-Winkel
+  g += `<rect x="362" y="160" width="104" height="36" rx="4" fill="${th.soft}" stroke="${th.ink}" stroke-width="1.6"/>`;
+  g += `<path d="M370 160 V104 h12 V148 h40 v12" fill="${th.card ?? th.bg}" stroke="${th.ink}" stroke-width="1.6" stroke-linejoin="round"/>`;
+  g += `<circle cx="376" cy="125" r="4.5" fill="none" stroke="${th.ink}" stroke-width="2"/>`;
+  // Spindel und Motor
+  g += `<line x1="466" y1="178" x2="628" y2="178" stroke="${th.ink}" stroke-width="5"/>`;
+  for (let x = 472; x < 626; x += 8) g += `<line x1="${x}" y1="172" x2="${x + 5}" y2="184" stroke="${th.bg}" stroke-width="1.3"/>`;
+  g += `<rect x="628" y="140" width="74" height="74" rx="6" fill="${th.soft}" stroke="${th.ink}" stroke-width="1.6"/><circle cx="665" cy="177" r="15" fill="none" stroke="${th.mute}" stroke-width="1.3"/>`;
+  // Pfeile
+  g += arrow(236, 82, 296, th.load) + t(266, 70, '<tspan font-style="italic">F</tspan>', 'middle', th.load, 600, fs * 1.15);
+  g += arrow(376, 82, 446, th.ink) + t(411, 70, '<tspan font-style="italic">s</tspan>', 'middle', th.ink, 600, fs * 1.15);
+  g += `<line x1="376" y1="92" x2="376" y2="100" stroke="${th.ink}" stroke-width="1.4"/>`;
+  // Beschriftung
+  g += t(62, 254, 'fest', 'middle', th.mute, 400, fs * 0.92);
+  g += t(151, 254, 'Wägezelle 20 kg', 'middle', th.ink, 600) + t(151, 254 + fs * 1.3, 'HX711 · D6/D7', 'middle', th.mute, 400, fs * 0.92);
+  g += t(306, 106, 'Gummiband', 'middle', th.band, 600);
+  g += t(414, 254, 'Schlitten mit', 'middle', th.ink, 600) + t(414, 254 + fs * 1.3, '90°-Winkel', 'middle', th.ink, 600);
+  g += t(547, 160, 'Spindel 8 mm/U', 'middle', th.mute, 400, fs * 0.92);
+  g += t(665, 254, 'Schrittmotor', 'middle', th.ink, 600) + t(665, 254 + fs * 1.3, 'A4988 1/16 · 0,0025 mm/Puls', 'middle', th.mute, 400, fs * 0.92);
+  g += t(730, 34, 's = 0: Band gerade schlaff · s > 0 spannt', 'end', th.mute, 400, fs * 0.85);
+  return g;
+}
+
+// ---------- Anzeige ----------
+let drawQueued = false;
+function redraw() {
+  if (drawQueued) return;
+  drawQueued = true;
+  requestAnimationFrame(() => {
+    drawQueued = false;
+    const th = screenTheme();
+    const w1 = $('chartFs').clientWidth || 800;
+    const h1 = $('chartFs').clientHeight || 420;
+    const hasData = shownRuns().length || live.length;
+    $('chartFs').innerHTML = hasData ? svgDoc(w1, h1, th, fsChart(w1, h1, 13, th, 'cfs'), 'chart') : `<div class="empty">Noch keine Messwerte. ${online ? 'Tara setzen und den Schlitten bewegen.' : 'CSV laden, um einen gespeicherten Versuch anzusehen.'}</div>`;
+    const w2 = $('chartT').clientWidth || 600, h2 = $('chartT').clientHeight || 380;
+    $('chartT').innerHTML = hasData ? svgDoc(w2, h2, th, timeChart(w2, h2, 12, th, 'ct', false), 'chart') : '<div class="empty">Weg und Kraft über die Zeit erscheinen hier.</div>';
+    legendHtml(th);
+  });
+}
+function applyHoverCyc() {
+  document.body.classList.toggle('dim-cyc', hoverCyc !== null);
+  for (const el of document.querySelectorAll('[data-cyc]')) el.classList.toggle('hi', Number(el.dataset.cyc) === hoverCyc);
+}
+function setHoverCyc(cyc) {
+  if (hoverCyc === cyc) return;
+  hoverCyc = cyc;
+  applyHoverCyc();
+}
+for (const id of ['legFs', 'kw', 'chartFs', 'chartT']) {
+  $(id).addEventListener('mouseover', (e) => {
+    const t = e.target.closest('[data-cyc]');
+    setHoverCyc(t ? Number(t.dataset.cyc) : null);
+  });
+  $(id).addEventListener('mouseleave', () => setHoverCyc(null));
+}
+function legendHtml(th) {
+  const shown = shownRuns();
+  const focus = focusRun(shown);
+  const refs = shown.filter((r) => r !== focus);
+  const styles = `<span style="--c:${th.ink}">Spannen</span><span class="dash" style="--c:${th.ink}">Entspannen</span><span class="dotted" style="--c:${th.ink}">Halten</span>`;
+  let items;
+  if (focus) {
+    const cycs = [...new Set(focus.points.map((p) => p.cyc).filter((c) => c > 0))];
+    const refItems = refs.length ? `<span class="sep"></span>` + refs.map((r) => `<span class="ref" style="--c:${th.live}">Ref: ${esc(r.name)}</span>`).join('') : '';
+    items = cycs.map((c) => `<span class="cyc${c === hoverCyc ? ' hi' : ''}" data-cyc="${c}" style="--c:${cycleColor(c, th)}">Zyklus ${c}</span>`).join('')
+      + (cycs.length ? `<span class="sep"></span>` : '') + styles + `<span class="dot" style="--c:${th.ink}">Höchstkraft</span>` + refItems;
+  } else {
+    items = `<span style="--c:${th.live}">Fahrt von Hand</span>`;
+  }
+  $('legFs').innerHTML = items;
+}
+
+function updateLive() {
+  $('vF').textContent = fmt(st.F, 3);
+  $('vS').textContent = fmt(st.s, 2);
+  $('vLim').textContent = fmt(st.lim, 1);
+  const r = Number.isFinite(st.F) && st.lim > 0 ? Math.min(1, Math.abs(st.F) / st.lim) : 0;
+  $('meterBar').style.width = `${(r * 100).toFixed(1)}%`;
+  $('meter').classList.toggle('high', r > 0.85);
+  $('vPhase').dataset.p = st.phase;
+  $('vPhase').textContent = PH_NAME[st.phase] ?? st.phase;
+  const dis = !online || !st.connected || st.busy || lagRun;
+  for (const b of document.querySelectorAll('.hw')) b.disabled = dis;
+  $('bRun').disabled = dis || !st.tared;
+  $('stop').disabled = !online;
+}
+
+// ---------- Kennwerte ----------
+function metrics(points) {
+  const cycles = [...new Set(points.map((p) => p.cyc).filter((c) => c > 0))];
+  return cycles.map((c) => {
+    const P = points.filter((p) => p.cyc === c && Number.isFinite(p.F));
+    const Lp = P.filter((p) => p.ph === 'L'), Up = P.filter((p) => p.ph === 'U'), Hp = P.filter((p) => p.ph === 'H');
+    let fMax = -Infinity, sMax = NaN;
+    for (const p of P) if (p.F > fMax) { fMax = p.F; sMax = S(p); }
+    const thr = Math.max(0.05, 0.02 * fMax);
+    const on = Lp.find((p) => p.F > thr);
+    const onset = on ? S(on) : NaN;
+    const fit = Lp.filter((p) => p.F >= 0.2 * fMax && p.F <= 0.8 * fMax);
+    let k = NaN;
+    if (fit.length >= 4) {
+      const n = fit.length, mx = fit.reduce((a, p) => a + S(p), 0) / n, my = fit.reduce((a, p) => a + p.F, 0) / n;
+      const sxy = fit.reduce((a, p) => a + (S(p) - mx) * (p.F - my), 0), sxx = fit.reduce((a, p) => a + (S(p) - mx) ** 2, 0);
+      k = sxx > 0 ? sxy / sxx : NaN;
+    }
+    const work = (arr) => { let w = 0; for (let i = 1; i < arr.length; i++) w += Math.abs(S(arr[i]) - S(arr[i - 1])) * (arr[i].F + arr[i - 1].F) / 2; return w; };
+    const wL = work(Lp), wU = work(Up);
+    const relax = Hp.length > 1 && Hp[0].F > 0.05 ? (Hp[0].F - Hp.at(-1).F) / Hp[0].F * 100 : NaN;
+    return { c, fMax: Number.isFinite(fMax) ? fMax : NaN, sMax, onset, k, wL, wU, hyst: wL > 0 && Up.length > 2 ? (wL - wU) / wL * 100 : NaN, relax };
+  });
+}
+function renderMetrics() {
+  const r = selected;
+  $('kwName').textContent = r ? r.name : '';
+  if (!r || !r.metrics?.length) { $('kw').innerHTML = '<tr><td class="muted" style="text-align:left">Kennwerte erscheinen nach dem ersten Versuch.</td></tr>'; return; }
+  const th = screenTheme();
+  $('kw').innerHTML = `<tr><th>Zyklus</th><th>F max<small>N</small></th><th>bei s<small>mm</small></th><th title="Erster Weg mit Kraft über 0,05 N bzw. 2 % der Höchstkraft">Spannbeginn<small>mm</small></th><th title="Lineare Regression über den Spann-Ast zwischen 20 % und 80 % der Höchstkraft">Steifigkeit<small>N/mm</small></th><th title="Fläche unter der Spannkurve, 1 N·mm = 1 mJ">Arbeit Spannen<small>mJ</small></th><th title="Anteil der Spannarbeit, der beim Entspannen nicht zurückkommt">Hysterese<small>%</small></th><th title="Kraftabfall während der Haltezeit">Relaxation<small>%</small></th></tr>`
+    + r.metrics.map((m) => `<tr data-cyc="${m.c}"${m.c === hoverCyc ? ' class="hi"' : ''}><td><span class="swatch" style="background:${cycleColor(m.c, th)}"></span>${m.c}</td><td>${fmt(m.fMax, 3)}</td><td>${fmt(m.sMax, 2)}</td><td>${fmt(m.onset, 2)}</td><td>${fmt(m.k, 3)}</td><td>${fmt(m.wL, 1)}</td><td>${fmt(m.hyst, 1)}</td><td>${fmt(m.relax, 1)}</td></tr>`).join('');
+  applyHoverCyc();
+}
+
+// ---------- Messungen ----------
+function addRun(run) {
+  run.color = RUN_COLORS[runs.length % RUN_COLORS.length];
+  run.show = true;
+  runs.push(run);
+  selected = run;
+  updateCorrUi();
+  if (run !== current && run.points.length) run.metrics = metrics(run.points);
+  renderRuns();
+}
+function renderRuns() {
+  $('runsEmpty').hidden = runs.length > 0;
+  $('runs').innerHTML = runs.map((r, i) => {
+    const fm = r.metrics?.length ? Math.max(...r.metrics.map((m) => m.fMax)) : NaN;
+    const info = [r.status, r.params, Number.isFinite(fm) ? `F max ${fmt(fm, 2)} N` : '', r.saved ? r.saved : ''].filter(Boolean).join(' · ');
+    return `<li class="${r === selected ? 'sel' : ''}"><input type="checkbox" data-show="${i}" ${r.show ? 'checked' : ''} aria-label="${esc(r.name)} im Diagramm zeigen">
+      <button class="name" data-sel="${i}"><span class="swatch" style="background:${r.color}"></span>${esc(r.name)}<span class="info">${esc(info)}</span></button>
+      <button class="btn small" data-csv="${i}">CSV</button></li>`;
+  }).join('');
+  updateCorrUi();
+  renderMetrics();
+  redraw();
+}
+$('runs').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-sel],[data-csv],[data-show]');
+  if (!t) return;
+  if (t.dataset.sel) { selected = runs[t.dataset.sel]; selected.show = true; renderRuns(); }
+  if (t.dataset.csv) download(csvName(runs[t.dataset.csv]), toCsv(runs[t.dataset.csv]), 'text/csv');
+  if (t.dataset.show) { runs[t.dataset.show].show = t.checked; renderRuns(); }
+});
+
+function toCsv(r) {
+  const n = (v, d) => (Number.isFinite(v) ? v.toFixed(d) : '');
+  const tau = Number.isFinite(r.tau) ? r.tau : st.lag?.tau;
+  return [`# ${r.name}`, `# ${r.params}`, Number.isFinite(tau) ? `# verzoegerung_s=${tau}` : '# verzoegerung: nicht gemessen', 't_s,weg_mm,weg_korr_mm,kraft_N,phase,zyklus,v_mm_s',
+    ...r.points.map((p) => [p.t.toFixed(3), p.s.toFixed(3), n(p.sc, 3), n(p.F, 4), p.ph, p.cyc, n(p.v, 3)].join(','))].join('\n') + '\n';
+}
+const csvName = (r) => (r.file ?? r.name.replace(/[^\wäöüÄÖÜß.-]+/g, '_')).replace(/\.csv$/, '') + '.csv';
+function parseCsv(text, file) {
+  const lines = text.split(/\r?\n/);
+  const meta = lines.filter((l) => l.startsWith('#')).map((l) => l.slice(1).trim());
+  const head = lines.find((l) => l && !l.startsWith('#'));
+  if (!head) throw new Error('keine Spaltenzeile');
+  const cols = head.split(',');
+  const ix = (n) => cols.indexOf(n);
+  if (head.includes(';')) throw new Error('das ist die Excel-Fassung. Bitte die Datei ohne „_excel“ laden.');
+  if (ix('t_s') < 0 || ix('weg_mm') < 0 || ix('kraft_N') < 0) throw new Error('Spalten t_s, weg_mm, kraft_N fehlen');
+  const points = lines.slice(lines.indexOf(head) + 1).filter((l) => l && !l.startsWith('#')).map((l) => {
+    const c = l.split(',');
+    const opt = (name) => (ix(name) >= 0 && c[ix(name)] !== '' ? +c[ix(name)] : NaN);
+    return { t: +c[ix('t_s')], s: +c[ix('weg_mm')], sc: opt('weg_korr_mm'), v: opt('v_mm_s'), F: c[ix('kraft_N')] === '' ? NaN : +c[ix('kraft_N')], ph: c[ix('phase')] ?? 'L', cyc: +(c[ix('zyklus')] ?? 1) };
+  });
+  const m = kv(meta.find((x) => x.startsWith('ziel_mm')) ?? '');
+  const tauMatch = meta.join('\n').match(/verzoegerung_s=([0-9.]+)/);
+  const tau = tauMatch ? +tauMatch[1] : NaN;
+  const slowParts = [];
+  if (+m.langsam_ab_N > 0) slowParts.push(`ab ${fmt(+m.langsam_ab_N, 1)} N`);
+  if (m.knick_auto === '1') slowParts.push('bei Knick');
+  const slowTxt = +m.langsam_mm_s > 0 && slowParts.length ? ` · ${slowParts.join('/')} ${fmt(+m.langsam_mm_s, 1)} mm/s` : '';
+  const tauTxt = Number.isFinite(tau) ? ` · τ ${fmt(tau * 1000, 0)} ms` : '';
+  const params = m.ziel_mm ? `Ziel ${fmt(+m.ziel_mm, 1)} mm · ${fmt(+m.v_mm_s, 1)} mm/s · Halten ${fmt(+m.halten_s, 0)} s · ${m.zyklen} Zyklen · Grenze ${fmt(+m.kraftgrenze_N, 1)} N${slowTxt}${tauTxt}` : '';
+  const r = { name: file.replace(/\.csv$/, ''), file, params, targetMm: +m.ziel_mm || 0, tau, points, status: 'geladen', fromCsv: true };
+  return r;
+}
+$('fileIn').addEventListener('change', async (e) => {
+  for (const f of e.target.files) {
+    try { addRun(parseCsv(await f.text(), f.name)); } catch (err) { say(`${f.name}: ${err.message}`, 'err'); }
+  }
+  e.target.value = '';
+});
+
+// ---------- Export ----------
+function download(name, data, type) {
+  const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+function exportSvg(kind) {
+  const base = selected ? csvName(selected).replace(/\.csv$/, '') : 'bandversuch';
+  if (kind === 'fs') return { name: `${base}_kraft-weg`, svg: svgDoc(1200, 780, PRINT, fsChart(1200, 780, 22, PRINT, 'xfs', true)) };
+  if (kind === 't') return { name: `${base}_ablauf`, svg: svgDoc(1200, 860, PRINT, timeChart(1200, 860, 21, PRINT, 'xt', true)) };
+  return { name: 'bandversuch_aufbau', svg: svgDoc(760, 300, PRINT, setupSketch(PRINT)) };
+}
+async function exportPng({ name, svg }) {
+  const img = new Image();
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  await new Promise((ok, bad) => { img.onload = ok; img.onerror = bad; img.src = url; });
+  const scale = name.endsWith('aufbau') ? 4 : 2;
+  const c = Object.assign(document.createElement('canvas'), { width: img.width * scale, height: img.height * scale });
+  const ctx = c.getContext('2d');
+  ctx.scale(scale, scale);
+  ctx.drawImage(img, 0, 0);
+  URL.revokeObjectURL(url);
+  c.toBlob((b) => download(`${name}.png`, b), 'image/png');
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-exp]');
+  if (!b) return;
+  const [kind, type] = b.dataset.exp.split('-');
+  const out = exportSvg(kind);
+  if (type === 'svg') download(`${out.name}.svg`, out.svg, 'image/svg+xml'); else exportPng(out);
+});
+$('bCsv').addEventListener('click', () => { if (selected) download(csvName(selected), toCsv(selected), 'text/csv'); else say('Kein Versuch ausgewählt.', 'err'); });
+
+// ---------- Verbindung ----------
+function say(text, cls = '') { const m = $('msg'); m.textContent = text; m.title = text; m.className = `msg ${cls}`; }
+function banner(text) { $('banner').textContent = text; $('banner').classList.toggle('show', Boolean(text)); }
+const logLines = [];
+function log(line) {
+  logLines.push(line);
+  if (logLines.length > 300) logLines.shift();
+  const el = $('paneLog');
+  const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
+  $('log').textContent = logLines.join('\n');
+  if (atEnd) el.scrollTop = el.scrollHeight;
+}
+async function send(cmd) {
+  if (!online) return false;
+  if (cmd !== 'x') banner('');
+  try {
+    const r = await fetch(`send?t=${token}`, { method: 'POST', body: cmd });
+    if (!r.ok) { say(`Nicht gesendet: ${cmd} (${await r.text()})`, 'err'); return false; }
+    return true;
+  } catch { say('Server nicht erreichbar.', 'err'); return false; }
+}
+const kv = (s) => Object.fromEntries(s.trim().split(/\s+/).map((x) => x.split('=')));
+const mmToP = (mm) => Math.round(mm / st.mmpp);
+
+function onLine(line) {
+  if (line.startsWith('D,')) {
+    const [, ms, pos, , f, ph, cyc, pps] = line.split(',');
+    const p = { ms: +ms, t: +ms / 1000, s: +pos * st.mmpp, F: f === '' ? NaN : +f, ph, cyc: +cyc, v: +(pps ?? 0) * st.mmpp, sc: NaN };
+    live.push(p);
+    if (live.length > 6000) live.splice(0, 1000);
+    if (st.lag) p.sc = liveS(p.ms - st.lag.tau * 1000);
+    st.F = p.F; st.s = p.s; st.phase = ph; st.busy = ph !== 'I';
+    if (current) {
+      current.ms0 ??= p.ms;
+      current.points.push({ ...p, t: (p.ms - current.ms0) / 1000 });
+    }
+    updateLive();
+    if (current || !shownRuns().length) redraw();
+    return;
+  }
+  for (const w of [...waiters]) if (w.re.test(line)) { clearTimeout(w.t); waiters.splice(waiters.indexOf(w), 1); w.ok(line); }
+  if (line.startsWith('M,')) return;
+  log(line);
+  if (line.startsWith('PREFS ')) {
+    if (!prefsDirty) {
+      try {
+        const p = JSON.parse(line.slice(6));
+        applyPrefs(p);
+        try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch {}
+      } catch {}
+    }
+    return;
+  }
+  if (line.startsWith('INFO ')) {
+    say(line.slice(5), '');
+    return;
+  }
+  if (line.startsWith('TARE')) {
+    const t = kv(line.slice(5));
+    const el = $('tareInfo');
+    if (line === 'TARE none') {
+      el.textContent = 'Noch nicht tariert — einmal ohne Band „Tara (Zelle frei)“ drücken.';
+      el.style.color = 'var(--warn)';
+    } else {
+      el.textContent = `Tara gespeichert (${t.at}) · wird automatisch geladen`;
+      el.style.color = '';
+    }
+    return;
+  }
+  if (line.startsWith('LAG')) {
+    const l = kv(line.slice(4));
+    st.lag = line === 'LAG none' ? null : { tau: +l.tau, sd: +l.sd, n: +l.n, at: l.at };
+    $('lagVal').textContent = st.lag ? `${fmt(st.lag.tau * 1000, 0)} ms` : 'nicht gemessen';
+    $('lagInfo').textContent = st.lag ? `± ${fmt(st.lag.sd * 1000, 0)} ms · ${st.lag.n} Sprünge · ${st.lag.at}` : 'Ohne Messung wird nicht ausgeglichen.';
+    if (st.lag) for (const r of runs) if (!r.fromCsv && r !== current && r.points.length) applyLagToRun(r, st.lag.tau);
+    updateCorrUi();
+    recomputeMetrics();
+  } else if (line.startsWith('BRIDGE')) {
+    st.connected = true;
+    $('conn').textContent = line.includes('Simulation') ? 'Simulation (kein Arduino)' : line.replace('BRIDGE verbunden mit ', 'verbunden · ');
+    $('conn').className = `pill ${line.includes('Simulation') ? 'sim' : 'on'}`;
+    $('simbar').hidden = !line.includes('Simulation');
+    redraw();
+    send('status');
+  } else if (line.startsWith('STATUS ')) {
+    const s = kv(line.slice(7));
+    st.mmpp = +s.mmpp || st.mmpp; st.vmax = +s.vmax || st.vmax; st.lim = +s.lim; st.tared = s.tared === '1'; st.busy = s.busy === '1';
+    if (!st.winSent && !st.busy) { st.winSent = true; sendWin(); }
+    updateLive();
+  } else if (line.startsWith('BandTest')) {
+    st.tared = false; st.winSent = false;
+    say('Arduino neu gestartet: Position auf 0 prüfen (Weg = 0 hier).', '');
+    if (line.includes('SIMULATION')) { $('conn').textContent = 'Simulation (kein Arduino)'; $('conn').className = 'pill sim'; $('simbar').hidden = false; }
+  } else if (line.startsWith('OK tare')) {
+    if (line.startsWith('OK tare raw=')) { st.tared = true; updateLive(); say('Tara bei freier Zelle gespeichert.', 'ok'); }
+    else if (line.startsWith('OK tare set=')) { st.tared = true; updateLive(); }
+    else say('Tara läuft …');
+  } else if (line.startsWith('OK lim')) {
+    st.lim = +$('inLim').value;
+  } else if (line.startsWith('OK')) {
+    if (line === 'OK zero') say('Weg = 0 gesetzt.', 'ok');
+    else if (/release/.test(line)) say(line.slice(3), 'ok');
+  } else if (line.startsWith('ERR')) {
+    say(line.slice(4), 'err');
+  } else if (line.startsWith('RUN ')) {
+    const p = kv(line.slice(4));
+    runNo++;
+    const now = new Date();
+    const slowParts = [];
+    if (+p.slowF > 0) slowParts.push(`ab ${fmt(+p.slowF, 1)} N`);
+    if (p.slowA === '1') slowParts.push('bei Knick');
+    current = {
+      name: `Versuch ${runNo} · ${now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`,
+      params: `Ziel ${fmt(p.target * st.mmpp, 1)} mm · ${fmt(p.v * st.mmpp, 1)} mm/s · Halten ${fmt(p.hold / 1000, 0)} s · ${p.cycles} Zyklen · Grenze ${fmt(+p.lim, 1)} N${+p.slow > 0 && slowParts.length ? ` · ${slowParts.join('/')} ${fmt(p.slow * st.mmpp, 1)} mm/s` : ''}${st.lag ? ` · τ ${fmt(st.lag.tau * 1000, 0)} ms` : ''}`,
+      points: [], status: 'läuft', targetMm: p.target * st.mmpp, tau: st.lag?.tau ?? NaN,
+    };
+    // Letzter Wert vor dem Start ist der Ausgangspunkt bei s = 0.
+    const last = live.at(-1);
+    if (last) { current.ms0 = last.ms; current.points.push({ ...last, t: 0, ph: 'L', cyc: 1 }); }
+    addRun(current);
+    banner('');
+    say('Versuch läuft. STOPP oder Esc hält sofort an.');
+  } else if (line.startsWith('DONE') || line.startsWith('STOP')) {
+    if (current) {
+      current.status = line.startsWith('DONE') ? 'fertig' : `gestoppt (${line.replace(/^STOP | pos=.*$/g, '')})`;
+      current.metrics = metrics(current.points);
+      current = null;
+      renderRuns();
+    }
+    if (line.startsWith('STOP')) {
+      lagAbort = true;
+      const why = line.replace(/^STOP | pos=.*$/g, '');
+      const pos = +(line.match(/pos=(-?\d+)/)?.[1] ?? 0);
+      banner(`Gestoppt: ${why} bei ${fmt(pos * st.mmpp, 2)} mm.${pos !== 0 ? ' Der Treiber hält die Position. Mit „Zurück auf 0“ entspannen.' : ''}`);
+    } else say('Versuch fertig.', 'ok');
+    st.busy = false;
+    updateLive();
+  } else if (line.startsWith('SAVED ')) {
+    const last = runs.filter((r) => !r.file).at(-1);
+    if (last) { last.saved = line.slice(6); last.file = line.slice(6).split('/').pop(); renderRuns(); }
+    say(`Gespeichert: ${line.slice(6)}`, 'ok');
+  }
+}
+
+function connect() {
+  if (!online) {
+    $('conn').textContent = 'offline · nur Auswertung';
+    updateLive();
+    return;
+  }
+  const es = new EventSource(`events?t=${token}`);
+  es.onmessage = (e) => onLine(JSON.parse(e.data));
+  es.onerror = () => {
+    st.connected = false;
+    $('conn').textContent = 'Verbindung unterbrochen';
+    $('conn').className = 'pill';
+    updateLive();
+  };
+}
+
+// ---------- Einstellungen speichern & laden ----------
+const PREFS_KEY = 'bandversuch.prefs';
+const PREF_FIELDS = [
+  ['target', 'inTarget'], ['v', 'inV'], ['hold', 'inHold'], ['cycles', 'inCycles'],
+  ['lim', 'inLim'], ['win', 'inWin'], ['slowF', 'inSlowF'], ['slowV', 'inSlowV'],
+  ['slowAuto', 'inSlowAuto', true], ['jogStep', 'jogStep'],
+];
+let prefsDirty = false;
+let prefsTimer = null;
+function readPrefs() {
+  const o = {};
+  for (const [k, id, isChk] of PREF_FIELDS) o[k] = isChk ? $(id).checked : $(id).value;
+  return o;
+}
+function applyPrefs(o) {
+  if (!o || typeof o !== 'object') return;
+  for (const [k, id, isChk] of PREF_FIELDS) {
+    if (!(k in o)) continue;
+    if (isChk) $(id).checked = Boolean(o[k]);
+    else if (o[k] !== '' && o[k] !== null && o[k] !== undefined) $(id).value = String(o[k]);
+  }
+  estimate();
+}
+function savePrefs(immediate = false) {
+  const o = readPrefs();
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify(o)); } catch {}
+  if (!online) return;
+  clearTimeout(prefsTimer);
+  const push = () => fetch(`prefs?t=${token}`, { method: 'POST', body: JSON.stringify(o) }).catch(() => {});
+  if (immediate) push(); else prefsTimer = setTimeout(push, 250);
+}
+try { applyPrefs(JSON.parse(localStorage.getItem(PREFS_KEY) || 'null')); } catch {}
+for (const [, id, isChk] of PREF_FIELDS) {
+  $(id).addEventListener(isChk || id === 'jogStep' ? 'change' : 'input', () => { prefsDirty = true; savePrefs(); });
+}
+
+// ---------- Bedienung ----------
+const num = (id) => Number($(id).value);
+function sendWin() { const w = num('inWin'); if (w >= 1 && w <= 80) send(`win ${mmToP(w)}`); }
+function estimate() {
+  const s = num('inTarget'), v = num('inV'), h = num('inHold'), c = num('inCycles');
+  const dur = c * (2 * s / v + h), slowF = num('inSlowF'), vs = num('inSlowV'), slowOn = (slowF > 0 || $('inSlowAuto').checked) && vs > 0;
+  // Nur das Spannen (Hinweg) kann langsam sein; das Entspannen (Rückweg) fährt immer mit vollem Tempo v.
+  const durSlow = slowOn ? c * (s / vs + s / v + h) : dur;
+  const t = (d) => (d >= 120 ? `${fmt(d / 60, 1)} min` : `${fmt(d, 0)} s`);
+  $('estDur').textContent = Number.isFinite(dur) && dur > 0 ? (durSlow > dur * 1.05 ? `${t(dur)} bis ${t(durSlow)}` : t(dur)) : '–';
+  const ptsFast = v > 0 ? s / v * 10 : NaN, ptsSlow = slowOn ? s / vs * 10 : NaN;
+  $('estPts').textContent = Number.isFinite(ptsFast) ? (Number.isFinite(ptsSlow) && ptsSlow > ptsFast * 1.05 ? `${fmt(ptsFast, 0)}–${fmt(ptsSlow, 0)}` : fmt(ptsFast, 0)) : '–'; // HX711 liefert ca. 10 Werte/s
+}
+for (const id of ['inTarget', 'inV', 'inHold', 'inCycles', 'inSlowF', 'inSlowV', 'inSlowAuto']) $(id).addEventListener(id === 'inSlowAuto' ? 'change' : 'input', estimate);
+$('corr').addEventListener('change', () => { recomputeMetrics(); });
+$('inWin').addEventListener('change', sendWin);
+
+$('bZero').onclick = () => send('zero');
+$('bTare').onclick = () => {
+  if (st.tared && Number.isFinite(st.F) && Math.abs(st.F) > 1.0 && !confirm(`Die Wägezelle zeigt aktuell ${fmt(st.F, 1)} N. Zum Tarieren sollte kein Band eingehängt sein.\n\nTrotzdem neu tarieren und gespeicherte Tara überschreiben?`)) return;
+  send('tare');
+};
+$('bJogP').onclick = () => send(`jog ${mmToP(+$('jogStep').value)}`);
+$('bJogM').onclick = () => send(`jog -${mmToP(+$('jogStep').value)}`);
+$('bHome').onclick = () => send('go 0');
+$('bRelease').onclick = () => send('release');
+$('stop').onclick = () => send('x');
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') send('x'); });
+
+$('bRun').onclick = async () => {
+  const target = num('inTarget'), v = num('inV'), hold = num('inHold'), cyc = num('inCycles'), lim = num('inLim'), win = num('inWin'), slowF = num('inSlowF'), vs = num('inSlowV'), slowAuto = $('inSlowAuto').checked;
+  const slowOn = slowF > 0 || slowAuto;
+  const bad = !(target >= 0.5 && target <= win) ? `Ziel-Weg muss zwischen 0,5 mm und dem Fenster (${fmt(win, 0)} mm) liegen.`
+    : !(v / st.mmpp >= 10 && v / st.mmpp <= st.vmax) ? `Tempo ${fmt(10 * st.mmpp, 3)} bis ${fmt(st.vmax * st.mmpp, 1)} mm/s.`
+    : !(hold >= 0 && hold <= 600) ? 'Haltezeit 0 bis 600 s.'
+    : !(Number.isInteger(cyc) && cyc >= 1 && cyc <= 50) ? 'Zyklen 1 bis 50.'
+    : !(lim >= 0.5 && lim <= 100) ? 'Kraftgrenze 0,5 bis 100 N (bisher kalibriert bis 23 N).'
+    : !(slowF === 0 || (slowF > 0 && slowF < lim)) ? '„Langsam ab“ muss 0 (aus) oder kleiner als die Kraftgrenze sein.'
+    : !(!slowOn || (vs / st.mmpp >= 10 && vs / st.mmpp <= st.vmax)) ? 'Langsames Tempo außerhalb des erlaubten Bereichs.'
+    : !(!slowOn || vs < v) ? '„Tempo dort“ muss kleiner als „Tempo“ sein.' : '';
+  if (bad) return say(bad, 'err');
+  savePrefs(true);
+  const slowCmd = slowOn ? `slow ${Math.round(vs / st.mmpp)} ${slowF} ${slowAuto ? 1 : 0}` : 'slow 0 0 0';
+  for (const c of [`win ${mmToP(win)}`, `v ${Math.round(v / st.mmpp)}`, `lim ${lim}`, slowCmd, `run ${mmToP(target)} ${Math.round(hold * 1000)} ${cyc}`]) {
+    if (!(await send(c))) return;
+  }
+};
+
+// ---------- Verzögerung des HX711 messen (Reiter „Verzögerung“) ----------
+const waiters = [];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function waitLine(re, ms) {
+  return new Promise((ok, bad) => {
+    const w = { re, ok, t: setTimeout(() => { waiters.splice(waiters.indexOf(w), 1); bad(new Error('keine Antwort vom Arduino')); }, ms) };
+    waiters.push(w);
+  });
+}
+// Fahrt senden und auf ihr Ende warten. Liefert Start- und Endzeit der Fahrt (Arduino-Uhr).
+async function move(cmd) {
+  const done = waitLine(/^(M,|ERR|STOP)/, 30000);
+  if (!(await send(cmd))) throw new Error(`${cmd} nicht gesendet`);
+  const l = await done;
+  if (!l.startsWith('M,')) throw new Error(l);
+  const [, t0, t1] = l.split(',');
+  return { t0: +t0, t1: +t1 };
+}
+// 50-%-Durchgang: Zeit, zu der die Kraft die Hälfte des Sprungs erreicht, minus Mitte der Fahrt.
+// Bei einem symmetrischen Digitalfilter (HX711) ist das genau seine Verzögerung.
+function estimateLag(events) {
+  const mean = (a) => a.reduce((x, p) => x + p.F, 0) / a.length;
+  const ok = (p) => Number.isFinite(p.F);
+  const steps = [];
+  for (const e of events) {
+    const pre = live.filter((p) => ok(p) && p.ms > e.t0 - 700 && p.ms <= e.t0);
+    const post = live.filter((p) => ok(p) && p.ms >= e.t1 + 800 && p.ms <= e.t1 + 1400);
+    if (pre.length < 3 || post.length < 3) continue;
+    const f0 = mean(pre), d = mean(post) - f0;
+    if (Math.abs(d) < 0.08) continue;
+    let prev = pre.at(-1);
+    for (const p of live.filter((q) => ok(q) && q.ms > e.t0 && q.ms <= e.t1 + 800)) {
+      const r = (p.F - f0) / d, rp = (prev.F - f0) / d;
+      if (r >= 0.5) {
+        const tc = rp < 0.5 && r > rp ? prev.ms + (0.5 - rp) / (r - rp) * (p.ms - prev.ms) : p.ms;
+        steps.push((tc - (e.t0 + e.t1) / 2) / 1000);
+        break;
+      }
+      prev = p;
+    }
+  }
+  const sorted = [...steps].sort((a, b) => a - b);
+  const tau = sorted.length ? sorted[Math.floor(sorted.length / 2)] : NaN;
+  const sd = steps.length > 1 ? Math.sqrt(steps.reduce((a, v) => a + (v - tau) ** 2, 0) / (steps.length - 1)) : NaN;
+  return { tau, sd, n: steps.length, steps };
+}
+let lagRun = false;
+let lagAbort = false;
+function lagMsg(text, cls = '') { $('lagMsg').textContent = text; $('lagMsg').className = `msg ${cls}`; }
+async function measureLag() {
+  if (lagRun) return;
+  if (!st.tared) return lagMsg('Erst einmal ohne Band „Tara (Zelle frei)“ drücken.', 'err');
+  if (Math.abs(st.s) > 0.001) return lagMsg('Erst auf Weg 0 fahren (Zurück auf 0).', 'err');
+  const win = num('inWin'), amp = 0.5, N = 8;
+  lagRun = true; lagAbort = false; updateLive();
+  $('lagSteps').textContent = '';
+  try {
+    for (const c of [`win ${mmToP(win)}`, 'v 1200', `lim ${num('inLim')}`]) await send(c);
+    lagMsg('Band vorspannen bis 1 N …');
+    while (!(st.F >= 1)) {
+      if (lagAbort) throw new Error('abgebrochen');
+      if (st.s + 0.5 + amp > win) throw new Error('bis zum Fensterrand keine 1 N erreicht: Band zu weich oder Fenster zu klein');
+      await move(`jog ${mmToP(0.5)}`);
+      await sleep(500);
+    }
+    await send(`v ${Math.min(st.vmax, 4000)}`);
+    const events = [];
+    for (let i = 0; i < N; i++) {
+      lagMsg(`Sprung ${i + 1} von ${N} …`);
+      for (const dir of ['', '-']) {
+        await sleep(1800);
+        if (lagAbort) throw new Error('abgebrochen');
+        events.push(await move(`jog ${dir}${mmToP(amp)}`));
+      }
+    }
+    await sleep(1500);
+    const r = estimateLag(events);
+    await send('v 1200');
+    lagMsg('Zurück auf 0 …');
+    await move('go 0');
+    $('lagSteps').textContent = r.steps.length ? `Einzelwerte: ${r.steps.map((v) => fmt(v * 1000, 0)).join(' · ')} ms` : '';
+    if (r.n < 3 || !(r.tau > 0 && r.tau < 1)) throw new Error(`nur ${r.n} auswertbare Sprünge (Kraftsprung zu klein?)`);
+    const res = await fetch(`lag?t=${token}`, { method: 'POST', body: JSON.stringify({ tau_s: r.tau, sd_s: r.sd || 0, n: r.n, steps: r.steps }) });
+    const txt = await res.text();
+    if (!res.ok) throw new Error(txt);
+    lagMsg(`τ = ${fmt(r.tau * 1000, 0)} ms ± ${fmt((r.sd || 0) * 1000, 0)} ms aus ${r.n} Sprüngen, ${txt}. Ausgleich ist aktiv.`, 'ok');
+  } catch (e) {
+    lagMsg(`Verzögerungsmessung: ${e.message}. ${st.s > 0.001 ? 'Mit „Zurück auf 0“ entspannen.' : ''}`, 'err');
+  } finally {
+    if (!st.busy) await send(`v ${Math.max(10, Math.min(st.vmax, Math.round(num('inV') / st.mmpp) || 1200))}`);
+    lagRun = false;
+    updateLive();
+  }
+}
+$('bLag').onclick = measureLag;
+function recomputeMetrics() {
+  for (const r of runs) if (r !== current) r.metrics = metrics(r.points);
+  renderRuns();
+}
+
+const ro = new ResizeObserver(redraw);
+ro.observe($('chartFs'));
+ro.observe($('chartT'));
+// Reiter: Messungen, Aufbau, Protokoll
+const tabs = [['tabRuns', 'paneRuns'], ['tabLag', 'paneLag'], ['tabSetup', 'paneSetup'], ['tabLog', 'paneLog']];
+for (const [tab, pane] of tabs) {
+  $(tab).addEventListener('click', () => {
+    for (const [t, p] of tabs) { $(t).setAttribute('aria-selected', String(t === tab)); $(p).hidden = t !== tab; }
+    if (tab === 'tabLog') $('paneLog').scrollTop = $('paneLog').scrollHeight;
+  });
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { $('setup').innerHTML = svgDoc(760, 300, screenTheme(), setupSketch(screenTheme()), 'chart'); renderMetrics(); redraw(); });
+$('setup').innerHTML = svgDoc(760, 300, screenTheme(), setupSketch(screenTheme()), 'chart');
+estimate();
+renderRuns();
+updateLive();
+connect();
+</script>
+</body>
+</html>

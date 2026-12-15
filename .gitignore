@@ -10,3 +10,4 @@ node_modules/
 *.log
 # Link auf die Kursunterlagen (OneDrive/Nextcloud), pro Rechner
 /Unterlagen
+messungen/simulation/

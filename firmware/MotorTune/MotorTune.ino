@@ -1,19 +1,20 @@
 // MotorTune: Motor einstellen und das Fiepen des A4988 messbar reduzieren.
-// KEIN Endschalter. Der Weg ist durch ein Fenster um die Startposition begrenzt (Standard +-400 Pulse).
+// KEIN Endschalter. Der Weg ist durch ein Fenster um die Startposition begrenzt (Standard +-6400 Pulse = +-16 mm).
+// Seit 2026-12-15 liegen MS1/MS2/MS3 fest an VDD: 1/16-Mikroschritt, 3200 Pulse/Umdrehung, 0,0025 mm/Puls.
 // Bedienung: Serial Monitor (115200 Baud, Newline) oder die Seite docs/Motor-Tuning.html
 // (Start mit: node scripts/arduino.mjs tune). Der Mega/Uno startet beim Oeffnen des Ports neu: Position = 0.
 //
 // Befehle (Kleinbuchstaben, ein Befehl pro Zeile):
 //   status                 alle Einstellungen und die Position
-//   f <pps>                Fahrfrequenz in Pulsen/s (10..3000)            Standard 800
-//   a <pps/s>              Beschleunigung (0 = keine Rampe)               Standard 4000
-//   v0 <pps>               Startfrequenz der Rampe (10..3000)             Standard 100
-//   n <Pulse>              Laenge einer Fahrt                              Standard 200
+//   f <pps>                Fahrfrequenz in Pulsen/s (10..6000)            Standard 800 (= 2 mm/s bei 1/16)
+//   a <pps/s>              Beschleunigung (0 = keine Rampe, bis 400000)   Standard 40000
+//   v0 <pps>               Startfrequenz der Rampe (10..6000)             Standard 100
+//   n <Pulse>              Laenge einer Fahrt                              Standard 1600 (= 4 mm)
 //   pause <ms>             Pause zwischen den Fahrten                      Standard 300
-//   ms <1|2|4|8|16>        Mikroschritt-Faktor (siehe MS_PINS_WIRED)       Standard 1
+//   ms <1|2|4|8|16>        Mikroschritt-Faktor (siehe MS_PINS_WIRED)       Standard 16
 //   hold <0|1>             1 = Treiber im Stand aktiv halten, 0 = abschalten (kein Fiepen im Stand)
 //   inv <0|1>              Drehrichtung umkehren
-//   window <Pulse> [free]  erlaubter Weg +-Pulse (max 2000). "free" hebt die Grenze (bis 1000000):
+//   window <Pulse> [free]  erlaubter Weg +-Pulse (max 32000 = 80 mm). "free" hebt die Grenze (bis 1000000):
 //                          NUR bei vom Schlitten abgekoppeltem Motor.
 //   zero                   aktuelle Stelle als Position 0 festlegen
 //   go                     vor um n Pulse, Pause, zurueck
@@ -35,7 +36,7 @@ const uint8_t STEP_PIN = 3;
 const uint8_t DIR_PIN = 4;
 const uint8_t ENABLE_PIN = 5;
 
-// MS1/MS2/MS3 sind standardmaessig NICHT mit dem Arduino verbunden (an GND = Vollschritt).
+// MS1/MS2/MS3 sind NICHT mit dem Arduino verbunden. Sie liegen fest an VDD (1/16-Mikroschritt, seit 2026-12-15).
 // Nur auf true setzen, wenn die drei Pins unten wirklich an diese Arduino-Pins gehen und NICHT zusaetzlich
 // an GND oder 5 V haengen. Sonst treibt der Arduino gegen eine feste Spannung und kann Schaden nehmen.
 const bool MS_PINS_WIRED = false;
@@ -43,20 +44,21 @@ const uint8_t MS1_PIN = 11;
 const uint8_t MS2_PIN = 12;
 const uint8_t MS3_PIN = 2;
 
-const float MAX_F = 3000.0f;
-const long WINDOW_SAFE_MAX = 2000;
+const float MAX_F = 6000.0f;      // 15 mm/s bei 1/16
+const float ACCEL_MAX = 400000.0f;
+const long WINDOW_SAFE_MAX = 32000;  // 80 mm bei 1/16
 const long WINDOW_FREE_MAX = 1000000L;
 
 float cruiseF = 800.0f;
-float accel = 4000.0f;
+float accel = 40000.0f;
 float startF = 100.0f;
-long legPulses = 200;
+long legPulses = 1600;
 long pauseMs = 300;
-long windowPulses = 400;
+long windowPulses = 6400;
 bool freeMode = false;
 bool holdOn = false;
 bool invertDir = false;
-int msFactor = 1;
+int msFactor = 16;  // nur Notiz fuer die Winkelangabe, solange MS_PINS_WIRED false ist
 long pos = 0;
 bool driverOn = false;
 
@@ -301,13 +303,13 @@ void handleLine(char *s) {
 
   if (!strcmp(cmd, "f")) {
     if (numArg(a1, 10, MAX_F, v)) { cruiseF = v; Serial.println(F("OK f")); }
-    else Serial.println(F("ERR f 10..3000"));
+    else Serial.println(F("ERR f 10..6000"));
   } else if (!strcmp(cmd, "a")) {
-    if (numArg(a1, 0, 50000, v)) { accel = v; Serial.println(F("OK a")); }
-    else Serial.println(F("ERR a 0..50000"));
+    if (numArg(a1, 0, ACCEL_MAX, v)) { accel = v; Serial.println(F("OK a")); }
+    else Serial.println(F("ERR a 0..400000"));
   } else if (!strcmp(cmd, "v0")) {
     if (numArg(a1, 10, MAX_F, v)) { startF = v; Serial.println(F("OK v0")); }
-    else Serial.println(F("ERR v0 10..3000"));
+    else Serial.println(F("ERR v0 10..6000"));
   } else if (!strcmp(cmd, "n")) {
     const float hi = freeMode ? (float)WINDOW_FREE_MAX : (float)windowPulses;
     if (numArg(a1, 1, hi, v)) { legPulses = (long)v; Serial.println(F("OK n")); }
@@ -351,7 +353,7 @@ void handleLine(char *s) {
       else Serial.println(F("OK window"));
       if (legPulses > windowPulses && !freeMode) { legPulses = windowPulses; Serial.println(F("OK n auf window gekuerzt")); }
     } else {
-      Serial.println(F("ERR window 1..2000 (oder <n> free bis 1000000)"));
+      Serial.println(F("ERR window 1..32000 (oder <n> free bis 1000000)"));
     }
   } else if (!strcmp(cmd, "zero")) {
     pos = 0;
@@ -372,7 +374,7 @@ void handleLine(char *s) {
       sweepN = (int)k;
       beginProgram(P_SWEEP);
     } else {
-      Serial.println(F("ERR sweep <f1 10..3000> <f2 10..3000> <k 1..200>"));
+      Serial.println(F("ERR sweep <f1 10..6000> <f2 10..6000> <k 1..200>"));
     }
   } else if (!strcmp(cmd, "help")) {
     Serial.println(F("status f a v0 n pause ms hold inv window zero go loop fwd back sweep e d x"));

@@ -1,0 +1,12 @@
+{
+  "target": "50",
+  "v": "3",
+  "hold": "5",
+  "cycles": "3",
+  "lim": "100",
+  "win": "50",
+  "slowF": "0",
+  "slowV": "0.6",
+  "slowAuto": true,
+  "jogStep": "1"
+}
