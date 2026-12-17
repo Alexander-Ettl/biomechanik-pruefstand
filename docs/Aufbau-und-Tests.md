@@ -90,11 +90,11 @@ Ohne Arduino: `node scripts/arduino.mjs measure --sim` startet einen Simulator m
 | --- | --- | --- |
 | Breite | 25 mm | ASTM-F2458-Vorlage |
 | Einspannlänge je Seite | 100 mm | halber Rollenumfang plus Zugabe |
-| Freie Länge zwischen den Rollen | 50 mm | Platz zum Einlegen, Vernähen und Filmen, 25 mm Fuge bis Rolle |
-| Länge je Hälfte | 125 mm | 100 mm + 50 mm / 2 |
-| Gesamt (2 Hälften) | 250 mm | 2 × 125 mm |
+| Freie Länge zwischen den Rollen | 100 mm | nach Norm, 50 mm Fuge bis Rolle |
+| Länge je Hälfte | 150 mm | 100 mm + 100 mm / 2 |
+| Gesamt (2 Hälften) | 300 mm | 2 × 150 mm |
 
-- Abweichung von der Vorlage (100 mm frei): Der Schlitten fährt 50 mm (max. ca. 80 mm). Mit 50 mm freier Länge sind 100 % (bis ca. 160 %) Nenndehnung möglich, mit 100 mm nur 50 %.
+- Nenndehnung: 50 mm Schlittenweg ergeben 50 %, 80 mm (Maximum) 80 %. Reißt eine Probe bis dahin nicht, Versuch als „kein Versagen bis 80 %“ werten oder den Weg erweitern.
 - Dehnung aus Schlittenweg ist nur nominell: Das Silikon auf der Rolle dehnt sich mit und kann rutschen. Echte Dehnung an der Fuge über zwei Videomarker messen (Sync-LED, `TODO.md`).
 - Auf jeder Hälfte bei 100 mm eine Linie anzeichnen, damit die Fuge bei jedem Versuch gleich sitzt. Alle Varianten (Kleber, Naht, Klammer) mit identischen Maßen prüfen.
 - Ausführlich: `Unterlagen/Wundverschluss-Pruefstand/Wundverschluss-Pruefstand - Dokumentation.md`, Abschnitt 4 (Nextcloud).
