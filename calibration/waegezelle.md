@@ -9,7 +9,7 @@ Gemessen am 2026-12-10 mit `LoadCellCalibration` (Automatik `a 2356`) und `LoadC
 | Kalibriermasse | 2356 g (Schnur vernachlässigt) = 23,10 N |
 | Rohwert nach Tara | −250 986 Counts |
 | **Counts pro Gramm** | **−106,53** |
-| **`COUNTS_PER_NEWTON`** | **−10 863,1** (negativ: Zug in Messrichtung) |
+| **`COUNTS_PER_NEWTON`** | **−10 863,1** (negativ: Zug in Messrichtung); seit 2026-12-17 in `BandTest`/`BenchRig` **+10 863,1**, weil die Zelle im fertigen Prüfstand andersherum eingebaut ist (Betrag unverändert) |
 | Nullpunkt nach Entlasten | −78 Counts = 0,7 g (liegt im Rauschen) |
 | HX711 | Gain 128, ca. 10 Werte/s, DT D6, SCK D7, Bibliothek Tillaart 0.6.6 |
 | Aufbau | Zelle an der Wand, Masse hängt senkrecht am freien Ende, Messachse = Zugrichtung, ohne Umlenkrolle |

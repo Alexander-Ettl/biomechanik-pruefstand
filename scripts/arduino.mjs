@@ -671,7 +671,7 @@ function simLink() {
   const band = { slack: 3.2, h: 0, relax: 1, last: 0 }; // Durchhang in mm, Hysterese 0..1, Relaxationsfaktor
   const offset = -71345;
   const mmpp = 0.0025;
-  const status = () => out(`STATUS pos=${s.pos} win=${s.win} lim=${s.lim.toFixed(2)} v=${s.v} a=${s.a} slow=${s.slow} slowF=${s.slowF} slowA=${s.slowA} tared=${+s.tared} sensor=1 hold=${+s.hold} busy=${+(s.moving || s.running)} mmpp=${mmpp.toFixed(4)} cpn=-10863.1 vmax=6000`);
+  const status = () => out(`STATUS pos=${s.pos} win=${s.win} lim=${s.lim.toFixed(2)} v=${s.v} a=${s.a} slow=${s.slow} slowF=${s.slowF} slowA=${s.slowA} tared=${+s.tared} sensor=1 hold=${+s.hold} busy=${+(s.moving || s.running)} mmpp=${mmpp.toFixed(4)} cpn=10863.1 vmax=6000`);
   const stopAll = (why) => { s.moving = false; s.running = false; s.phase = 'I'; if (s.pos === 0) s.hold = false; out(`STOP ${why} pos=${s.pos}`); };
   const force = (relaxStep = false) => {
     const x = s.pos * mmpp - band.slack;
@@ -712,9 +712,9 @@ function simLink() {
     if (fHist.length > 40) fHist.shift();
     if (sample) {
       const f = fHist.reduce((a, b) => a + b, 0) / fHist.length;
-      const raw = Math.round(offset + f * -10863.1);
+      const raw = Math.round(offset + f * 10863.1);
       if (s.tare) { s.tareSum += raw; if (--s.tare === 0) { s.zeroRaw = Math.round(s.tareSum / 16); s.tared = true; out(`OK tare raw=${s.zeroRaw}`); } }
-      const fz = s.tared ? ((raw - s.zeroRaw) / -10863.1).toFixed(4) : '';
+      const fz = s.tared ? ((raw - s.zeroRaw) / 10863.1).toFixed(4) : '';
       out(`D,${Date.now() - t0},${s.pos},${raw},${fz},${s.running ? s.phase : s.moving ? 'J' : 'I'},${s.running ? s.cycle : 0},${pps}`);
       lastF = Number(fz) || 0;
       if (s.moving && s.target > s.pos && s.tared && Math.abs(lastF) >= s.lim) stopAll('Kraftgrenze');

@@ -37,7 +37,8 @@ const uint8_t HX_SCK = 7;
 // Vollschritt war 0,04 mm/Puls (gemessen 15,4 mm für 384 Pulse, 2026-12-11).
 const float MM_PER_PULSE = 0.0025f;
 // Kalibriert 2026-12-10 mit 2356 g (23,1 N), calibration/waegezelle.md.
-const float COUNTS_PER_NEWTON = -10863.1f;
+// Vorzeichen seit 2026-12-17 positiv: Zelle im fertigen Prüfstand andersherum eingebaut, Zug = positive Kraft.
+const float COUNTS_PER_NEWTON = 10863.1f;
 const float LIMIT_MAX_N = 100.0f; // 20-kg-Zelle (196 N Nennlast; kalibriert bisher bis 23 N)
 const long WINDOW_MAX = 32000;    // 80 mm, die Schiene hat rund 98 mm Weg
 const float PPS_MIN = 10.0f;

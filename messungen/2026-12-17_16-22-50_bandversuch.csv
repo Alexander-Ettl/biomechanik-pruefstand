@@ -1,0 +1,11 @@
+# Bandversuch 2026-12-17T15:22:50.822Z quelle=/dev/ttyACM0
+# ziel_mm=50.00 v_mm_s=3.00 halten_s=5 zyklen=3 kraftgrenze_N=100.00 langsam_mm_s=0.60 langsam_ab_N=0.00 knick_auto=1
+# mm_pro_puls=0.0025 counts_pro_N=-10863.1 weg=befohlener Weg aus Pulsen, kraft=tariert
+# verzoegerung_s=0.1888 (HX711, gemessen 2026-12-15); weg_korr_mm = Weg zum Zeitpunkt t - verzoegerung
+# phase: L Spannen, H Halten, U Entspannen
+t_s,weg_mm,weg_korr_mm,kraft_N,phase,zyklus,v_mm_s,pulse,raw
+0.000,0.000,0.000,0.6635,L,1,0.000,0,53164
+0.096,0.075,0.000,0.6669,L,1,3.000,30,53127
+0.191,0.362,0.002,0.6554,L,1,3.000,145,53252
+0.286,0.650,0.079,0.2958,L,1,3.000,260,57159
+# Ende: STOP Riss erkannt pos=260

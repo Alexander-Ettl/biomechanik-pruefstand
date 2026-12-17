@@ -19,7 +19,8 @@ const unsigned long SENSOR_TIMEOUT_MS = 350;
 // At 1/16 microstepping use 0.0025.
 const float MM_PER_PULSE = 0.04f;
 // Calibrated 2026-12-10 with 2356 g (23.1 N), single point, see calibration/waegezelle.md.
-constexpr float COUNTS_PER_NEWTON = -10863.1f;
+// Sign positive since 2026-12-17: load cell mounted reversed in the final rig, tension = positive force.
+constexpr float COUNTS_PER_NEWTON = 10863.1f;
 // Stop threshold in N. Keep it inside the calibrated range (< 23 N). Zero disables force mode.
 constexpr float FORCE_LIMIT_N = 20.0f;
 // Measured noise (1 sigma, with 2356 g hanging) of a single reading and of the 16-sample mean, in counts.
