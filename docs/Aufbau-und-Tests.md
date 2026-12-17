@@ -83,3 +83,18 @@ Send `!` to disable the driver and latch a stop. The sketch also stops on a forc
 Sicherheit im Sketch: Versuche (`run`) nur nach Tara und innerhalb des Fensters (±80 mm hart, Standard ±50 mm). Beim Spannen stoppt er an der Kraftgrenze (höchstens 100 N), bei **Riss-Erkennung** (Kraftabfall unter 50 % der Zyklus-Höchstkraft beim Spannen oder Halten), bei fehlenden HX711-Werten und wenn 1,5 s lang kein Lebenszeichen vom Server kommt. Nach einem Stopp oder Versuchsende hält der Treiber den Schlitten, solange `s ≠ 0` oder `|F| ≥ 1 N` anliegt. **Zurück auf 0** entspannt. Der Weg ist der befohlene Weg aus den Pulsen; verlorene Schritte erkennt der Prüfstand nicht.
 
 Ohne Arduino: `node scripts/arduino.mjs measure --sim` startet einen Simulator mit erfundenem Gummiband. Damit lässt sich die Seite ausprobieren. Die Daten landen in `messungen/simulation/` und werden nicht committet.
+
+## 6. Probekörper (Festlegung 2026-12-17)
+
+| Maß | Wert | Herleitung |
+| --- | --- | --- |
+| Breite | 25 mm | ASTM-F2458-Vorlage |
+| Einspannlänge je Seite | 100 mm | halber Rollenumfang plus Zugabe |
+| Freie Länge zwischen den Rollen | 50 mm | Platz zum Einlegen, Vernähen und Filmen, 25 mm Fuge bis Rolle |
+| Länge je Hälfte | 125 mm | 100 mm + 50 mm / 2 |
+| Gesamt (2 Hälften) | 250 mm | 2 × 125 mm |
+
+- Abweichung von der Vorlage (100 mm frei): Der Schlitten fährt 50 mm (max. ca. 80 mm). Mit 50 mm freier Länge sind 100 % (bis ca. 160 %) Nenndehnung möglich, mit 100 mm nur 50 %.
+- Dehnung aus Schlittenweg ist nur nominell: Das Silikon auf der Rolle dehnt sich mit und kann rutschen. Echte Dehnung an der Fuge über zwei Videomarker messen (Sync-LED, `TODO.md`).
+- Auf jeder Hälfte bei 100 mm eine Linie anzeichnen, damit die Fuge bei jedem Versuch gleich sitzt. Alle Varianten (Kleber, Naht, Klammer) mit identischen Maßen prüfen.
+- Ausführlich: `Unterlagen/Wundverschluss-Pruefstand/Wundverschluss-Pruefstand - Dokumentation.md`, Abschnitt 4 (Nextcloud).
