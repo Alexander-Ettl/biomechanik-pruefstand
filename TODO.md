@@ -1,15 +1,12 @@
 # To-Do – Prüfstand (Arduino)
 
-## Nächste Hardware- & Software-Erweiterung: Video-Synchronisations-LED
+## Video-Synchronisations-LED
 
-Ziel: Zug- und Rissversuche auf Video aufnehmen (Rissbild-Analyse mit vorhandener Videosoftware) und Video-Frames exakt mit den Kraft-Weg-Daten aus der CSV synchronisieren.
+Software fertig (2026-12-17): Firmware `BandTest` (LED an D8, Blitz bei Start und Ende, `SYNC`-Zeilen), CSV mit `t_s = 0` auf dem Start-Blitz, MP4-Export auf der Seite. Beschreibung: `docs/Aufbau-und-Tests.md`, Abschnitt „Video-Synchronisation“.
 
-- [ ] **Hardware verkabeln:** Helle LED im Kamerabild (gut sichtbar neben der Probe) an einen freien Digitalpin des Arduino Mega anschließen, z. B. **D8 → Vorwiderstand (220–330 Ω) → LED-Anode (+), LED-Kathode (−) → GND** (beim nächsten Aufbau mitverkabeln und im KiCad-Schaltplan ergänzen).
-- [ ] **Firmware (`BandTest.ino`):**
-  - Beim Versuchsstart (`run`) LED kurz und definiert aufblinken lassen (z. B. 100–200 ms, damit das Signal auch bei 30–60 fps über mehrere Frames eindeutig sichtbar ist) und den genauen `millis()`-Zeitstempel der steigenden Flanke ausgeben (`SYNC,<ms>,start`).
-  - Optional: zweiter kurzer Puls beim Versuchsende / Riss-Stopp (`SYNC,<ms>,stop`), damit sich auch leichte Abweichungen der Kamera-Framerate (Clock-Drift) über längere Versuche korrigieren lassen.
-- [ ] **CSV-Export (`scripts/arduino.mjs`):**
-  - Im CSV-Header den exakten Zeitversatz bzw. Bezugspunkt zur LED festhalten (`# sync_led_start_s=...`, idealerweise `t_s = 0,000` direkt auf die LED-Flanke legen oder das zeitliche Delta `dt_sync_s` explizit ausweisen) und optional eine Spalte `sync_led` (`0`/`1`) mitschreiben.
+- [ ] **Hardware verkabeln:** D8 → 220–330 Ω → LED-Anode, Kathode → GND, LED ins Kamerabild.
+- [ ] **Firmware hochladen** (zusammen mit dem gedrehten Kraft-Vorzeichen, nur mit jemandem am Prüfstand), dann „LED testen“.
+- [ ] **KiCad-Schaltplan:** Sync-LED nachtragen.
 
 ## Weitere offene Punkte für den finalen Prüfstand
 

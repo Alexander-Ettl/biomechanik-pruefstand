@@ -15,11 +15,14 @@
 //   run <Ziel> <Halte-ms> <Zyklen>  Versuch: spannen bis Ziel, halten, zurück auf 0, wiederholen
 //   slow <pps> <N> [0|1]         im Versuch beim Spannen langsamer ab Kraft >= N und/oder bei Knick (1=Auto, 0=aus); Entspannen immer schnell
 //   release                      Treiber aus (im Stand)
+//   led                          Sync-LED einmal blitzen (Kamera ausrichten)
 //   ping                         Lebenszeichen. Ohne Zeile für 1,5 s stoppt eine laufende Fahrt.
 //   x oder !                     sofort stoppen (Treiber hält, damit das Band den Schlitten nicht zurückzieht)
 //
 // Ausgabe: D,<ms>,<Pulse>,<raw>,<Kraft N>,<Phase>,<Zyklus>,<Pulse/s>   Phase: I Stand, J Fahrt, L spannen, H halten, U entspannen
 //          M,<Start-ms>,<Ende-ms>,<Pulse>  am Ende jeder Fahrt (für die Messung der HX711-Verzögerung)
+//          SYNC,<ms>,start|stop|test  Sync-LED an D8 geht genau jetzt für 200 ms an (Video-Synchronisation).
+//                                  start kommt direkt vor RUN, stop direkt vor STOP/DONE eines Versuchs.
 //          sonst Zeilen mit OK, ERR, STOP, RUN, CYCLE, DONE, STATUS.
 
 #include <HX711.h>
@@ -32,6 +35,8 @@ const uint8_t DIR_PIN = 4;
 const uint8_t ENABLE_PIN = 5;
 const uint8_t HX_DOUT = 6;
 const uint8_t HX_SCK = 7;
+const uint8_t LED_PIN = 8;          // Sync-LED: D8 -> 220..330 Ohm -> LED-Anode, Kathode an GND
+const unsigned long LED_MS = 200;   // 6 Bilder bei 30 fps, 12 bei 60 fps
 
 // 8-mm-Spindel, 1/16-Mikroschritt (MS1/MS2/MS3 an VDD seit 2026-12-15): 8 mm / 3200 Pulse = 0,0025 mm/Puls.
 // Vollschritt war 0,04 mm/Puls (gemessen 15,4 mm für 384 Pulse, 2026-12-11).
@@ -102,6 +107,8 @@ int cycles = 0;
 int cycle = 0;
 
 unsigned long lastRxMs = 0;
+bool ledOn = false;
+unsigned long ledStartMs = 0;
 char lineBuf[40];
 uint8_t lineLen = 0;
 
@@ -133,7 +140,17 @@ void settleDriver() {
   if (pos == 0 && (!tared || fabsf(lastForce) < 1.0f)) driverEnable(false);
 }
 
+// Sync-LED an und Zeitstempel ausgeben. Aus geht sie in loop() nach LED_MS.
+void syncFlash(const __FlashStringHelper *tag) {
+  digitalWrite(LED_PIN, HIGH);
+  ledOn = true;
+  ledStartMs = millis();
+  Serial.print(F("SYNC,")); Serial.print(ledStartMs);
+  Serial.print(','); Serial.println(tag);
+}
+
 void stopAll(const __FlashStringHelper *why) {
+  if (running) syncFlash(F("stop"));
   moving = false;
   running = false;
   phase = 'I';
@@ -312,6 +329,7 @@ void runProgram() {
       running = false;
       phase = 'I';
       settleDriver();
+      syncFlash(F("stop"));
       Serial.print(F("DONE cycles=")); Serial.print(cycles);
       Serial.print(F(" pos=")); Serial.println(pos);
     }
@@ -400,6 +418,7 @@ void handleLine(char *s) {
     holdMs = (unsigned long)w;
     cycles = (int)k;
     cycle = 1;
+    syncFlash(F("start"));
     running = true;
     Serial.print(F("RUN target=")); Serial.print(runTarget);
     Serial.print(F(" v=")); Serial.print(speed, 0);
@@ -415,8 +434,10 @@ void handleLine(char *s) {
   } else if (!strcmp(cmd, "release")) {
     driverEnable(false);
     Serial.println(pos == 0 ? F("OK release") : F("OK release: Treiber aus, Weg nicht mehr gesichert"));
+  } else if (!strcmp(cmd, "led")) {
+    syncFlash(F("test"));
   } else if (!strcmp(cmd, "help")) {
-    Serial.println(F("status tare zero win lim v a slow jog go run release ping x"));
+    Serial.println(F("status tare zero win lim v a slow jog go run release led ping x"));
   } else {
     Serial.println(F("ERR unbekannter Befehl, help"));
   }
@@ -428,6 +449,8 @@ void setup() {
   pinMode(STEP_PIN, OUTPUT);
   pinMode(DIR_PIN, OUTPUT);
   digitalWrite(STEP_PIN, LOW);
+  digitalWrite(LED_PIN, LOW);
+  pinMode(LED_PIN, OUTPUT);
   scale.begin(HX_DOUT, HX_SCK);
   pinMode(HX_DOUT, INPUT_PULLUP);
   Serial.begin(115200);
@@ -451,6 +474,11 @@ void loop() {
       nextSpeed();
       nextUs += stepUs;
     }
+  }
+
+  if (ledOn && millis() - ledStartMs >= LED_MS) {
+    digitalWrite(LED_PIN, LOW);
+    ledOn = false;
   }
 
   sampleForce();

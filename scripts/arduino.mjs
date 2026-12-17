@@ -515,6 +515,7 @@ function measure(args, portArg) {
   let status = {};
   let rec = null;
   let lastD = null;
+  let syncStartMs = null; // SYNC,<ms>,start kommt direkt vor RUN: t_s = 0 liegt auf der LED-Flanke
   const emitToPage = [];
   // Jede Zeile wird sofort in zwei Dateien geschrieben, damit bei einem Absturz nichts verloren geht:
   //   <Zeit>_bandversuch.csv        Komma/Punkt (Python, Origin, Matlab, "CSV laden" auf der Seite)
@@ -592,6 +593,11 @@ function measure(args, portArg) {
       history.push([Number(ms), Number(pos)]);
       if (history.length > 100) history.shift();
     }
+    if (line.startsWith('SYNC,')) {
+      const [, ms, tag] = line.split(',');
+      if (tag === 'start') syncStartMs = Number(ms);
+      if (tag === 'stop' && rec) write(`# sync_led_stop_t_s=${((Number(ms) - rec.t0) / 1000).toFixed(3)} (LED an, 200 ms)`);
+    }
     if (line.startsWith('RUN ')) {
       const p = Object.fromEntries(line.slice(4).split(' ').map((kv) => kv.split('=')));
       const mmpp = Number(status.mmpp ?? 0.0025);
@@ -607,10 +613,13 @@ function measure(args, portArg) {
         `# mm_pro_puls=${mmpp} counts_pro_N=${status.cpn ?? ''} weg=befohlener Weg aus Pulsen, kraft=tariert`,
         lag ? `# verzoegerung_s=${lag.tau_s} (HX711, gemessen ${lag.at}); weg_korr_mm = Weg zum Zeitpunkt t - verzoegerung` : '# verzoegerung: nicht gemessen, weg_korr_mm leer',
         '# phase: L Spannen, H Halten, U Entspannen',
+        syncStartMs !== null ? '# sync_led_start_t_s=0.000 (LED an D8 geht bei t_s = 0 für 200 ms an; Ende-Blitz: sync_led_stop_t_s am Dateiende)' : '# sync_led: kein Signal (Firmware ohne LED)',
         't_s,weg_mm,weg_korr_mm,kraft_N,phase,zyklus,v_mm_s,pulse,raw',
       ]) write(row);
       // Letzter Wert vor dem Start = Ausgangspunkt bei Weg 0.
-      if (lastD) { rec.t0 = Number(lastD.split(',')[1]); write(dataRow(lastD, 0, 'L', 1)); }
+      if (lastD) { rec.t0 = syncStartMs ?? Number(lastD.split(',')[1]); write(dataRow(lastD, 0, 'L', 1)); }
+      else rec.t0 = syncStartMs;
+      syncStartMs = null;
       console.log(`Aufzeichnung läuft: ${rec.file.slice(root.length + 1)}`);
     } else if (line.startsWith('D,') && !rec) {
       lastD = line;
@@ -656,7 +665,7 @@ function measure(args, portArg) {
     ...link,
     onLine: (fn) => link.onLine((line) => { fn(line); while (emitToPage.length) fn(emitToPage.shift()); }),
   };
-  const allowed = /^(status|help|tare( -?\d+)?|zero|release|ping|x|!|win \d+|(lim|v|a) [0-9.]+|slow \d+ [0-9.]+( [01])?|(jog|go) -?\d+|run \d+ \d+ \d+)$/;
+  const allowed = /^(status|help|tare( -?\d+)?|zero|release|ping|x|!|win \d+|(lim|v|a) [0-9.]+|slow \d+ [0-9.]+( [01])?|(jog|go) -?\d+|run \d+ \d+ \d+|led)$/;
   startBridge({ link: pageLink, pageFile, allowed, httpPort: Number(args.find((a) => /^\d+$/.test(a)) ?? 8766), title: sim ? 'Bandversuch (SIMULATION)' : 'Bandversuch', heartbeat: true, keep: (line) => /^(BandTest|STATUS)/.test(line), greeting, routes });
 }
 
@@ -672,7 +681,8 @@ function simLink() {
   const offset = -71345;
   const mmpp = 0.0025;
   const status = () => out(`STATUS pos=${s.pos} win=${s.win} lim=${s.lim.toFixed(2)} v=${s.v} a=${s.a} slow=${s.slow} slowF=${s.slowF} slowA=${s.slowA} tared=${+s.tared} sensor=1 hold=${+s.hold} busy=${+(s.moving || s.running)} mmpp=${mmpp.toFixed(4)} cpn=10863.1 vmax=6000`);
-  const stopAll = (why) => { s.moving = false; s.running = false; s.phase = 'I'; if (s.pos === 0) s.hold = false; out(`STOP ${why} pos=${s.pos}`); };
+  const sync = (tag) => out(`SYNC,${Date.now() - t0},${tag}`);
+  const stopAll = (why) => { if (s.running) sync('stop'); s.moving = false; s.running = false; s.phase = 'I'; if (s.pos === 0) s.hold = false; out(`STOP ${why} pos=${s.pos}`); };
   const force = (relaxStep = false) => {
     const x = s.pos * mmpp - band.slack;
     const dx = s.pos * mmpp - band.last;
@@ -744,7 +754,7 @@ function simLink() {
       else if (s.phase === 'H' && Date.now() >= s.holdUntil) leg(0, 'U');
       else if (s.phase === 'U') {
         if (s.cycle < s.cycles) { s.cycle++; out(`CYCLE ${s.cycle}`); leg(s.runTarget, 'L'); }
-        else { s.running = false; s.phase = 'I'; s.hold = false; out(`DONE cycles=${s.cycles} pos=${s.pos}`); }
+        else { s.running = false; s.phase = 'I'; s.hold = false; sync('stop'); out(`DONE cycles=${s.cycles} pos=${s.pos}`); }
       }
     }
   }, 10);
@@ -770,11 +780,13 @@ function simLink() {
     else if (cmd === 'run') {
       if (!s.tared) return out('ERR erst Tara & Nullpunkt setzen');
       if (s.pos !== 0) return out('ERR run startet nur bei Weg 0: go 0');
+      sync('start');
       Object.assign(s, { runTarget: n, holdMs: Number(a2), cycles: Number(a3), cycle: 1, running: true });
       out(`RUN target=${n} v=${s.v} a=${s.a} hold=${a2} cycles=${a3} lim=${s.lim.toFixed(2)} slow=${s.slow} slowF=${s.slowF} slowA=${s.slowA}`);
       out('CYCLE 1');
       leg(n, 'L');
     } else if (cmd === 'release') { s.hold = false; out('OK release'); }
+    else if (cmd === 'led') sync('test');
     else out('ERR unbekannter Befehl, help');
   };
   return { label: 'Simulation', onLine: (fn) => listeners.push(fn), write: handle, close: () => {} };

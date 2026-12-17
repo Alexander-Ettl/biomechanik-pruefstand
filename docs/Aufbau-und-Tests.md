@@ -84,6 +84,12 @@ Sicherheit im Sketch: Versuche (`run`) nur nach Tara und innerhalb des Fensters 
 
 Ohne Arduino: `node scripts/arduino.mjs measure --sim` startet einen Simulator mit erfundenem Gummiband. Damit lässt sich die Seite ausprobieren. Die Daten landen in `messungen/simulation/` und werden nicht committet.
 
+### Video-Synchronisation (Sync-LED und MP4)
+
+- **Verdrahtung:** D8 → Vorwiderstand 220–330 Ω → LED-Anode, Kathode → GND. LED gut sichtbar ins Kamerabild neben die Probe.
+- **Ablauf:** Die LED blitzt 200 ms bei Versuchsstart und beim Ende (fertig, Riss, Kraftgrenze oder STOPP). In der CSV liegt `t_s = 0` genau auf dem Start-Blitz, der Ende-Blitz steht als `# sync_led_stop_t_s=…` am Dateiende. „LED testen“ blitzt einmal zum Ausrichten der Kamera.
+- **MP4:** In „Messungen“ erzeugt der Knopf **MP4** ein Video des Versuchs (1920 × 1080, 30 fps, Echtzeit) mit Kraft-Weg-Kurve, Kraft und Weg über die Zeit und einer LED-Anzeige. Das Video beginnt 1,0 s vor dem Start-Blitz. Im Schnittprogramm den LED-Blitz im Kameravideo auf den Blitz im Diagrammvideo legen; der Ende-Blitz dient als Kontrolle. Geht in Chrome oder Edge, auch für geladene CSVs (ohne LED-Signal bleibt die Anzeige aus).
+
 ## 6. Probekörper (Festlegung 2026-12-17)
 
 | Maß | Wert | Herleitung |

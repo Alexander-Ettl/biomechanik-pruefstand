@@ -151,8 +151,9 @@
   .tablewrap { overflow-x:auto; }
 
   .runs { list-style:none; margin:0; padding:0; }
-  .runs li { display:grid; grid-template-columns:auto 1fr auto; gap:10px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); }
+  .runs li { display:grid; grid-template-columns:auto 1fr auto auto; gap:10px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); }
   .runs li:last-child { border-bottom:0; }
+  .runs li .btn + .btn { margin-left:-4px; }
   .runs .name { text-align:left; background:none; border:0; padding:0; cursor:pointer; font-weight:600; }
   .runs li.sel .name { color:var(--acc); }
   .runs .info { display:block; font-size:12px; color:var(--mute); font-weight:400; }
@@ -233,6 +234,7 @@
         <button class="btn hw" id="bTare" title="Nur bei freier Zelle (ohne Band)! Speichert den Leerlauf-Nullpunkt dauerhaft für alle Neustarts.">Tara (Zelle frei)</button>
       </div>
       <div class="est" id="tareInfo" style="margin:6px 0 0">Tara: noch nicht gespeichert</div>
+      <button class="btn hw wide" id="bLed" style="margin-top:8px" title="Sync-LED (D8) blitzt 200 ms. Zum Ausrichten der Kamera. Im Versuch blitzt sie automatisch bei Start (t = 0) und Ende.">LED testen</button>
     </section>
 
     <section class="card">
@@ -354,12 +356,16 @@ function domain(vals, minSpan, zero = true) {
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // Zeichnet ein Diagramm in das Rechteck o.x/o.y/o.w/o.h und gibt SVG-Text zurück.
-function plot(o, th) {
+function plotFrame(o) {
   const fs = o.fs;
   const L = o.x + fs * 4.4, R = o.x + o.w - fs * 1.0, T = o.y + fs * 0.9, B = o.y + o.h - (o.noXLabel ? fs * 1.8 : fs * 3.4);
   const [x0, x1] = o.xd, [y0, y1] = o.yd;
-  const sx = (v) => L + (v - x0) / (x1 - x0) * (R - L);
-  const sy = (v) => B - (v - y0) / (y1 - y0) * (B - T);
+  return { L, R, T, B, sx: (v) => L + (v - x0) / (x1 - x0) * (R - L), sy: (v) => B - (v - y0) / (y1 - y0) * (B - T) };
+}
+function plot(o, th) {
+  const fs = o.fs;
+  const { L, R, T, B, sx, sy } = plotFrame(o);
+  const [x0, x1] = o.xd, [y0, y1] = o.yd;
   const xs = niceStep(x1 - x0, Math.max(3, Math.round((R - L) / (fs * 6)))), ys = niceStep(y1 - y0, Math.max(3, Math.round((B - T) / (fs * 3.2))));
   const xd = stepDecimals(xs), yd = stepDecimals(ys);
   let g = '';
@@ -691,16 +697,17 @@ function renderRuns() {
     const info = [r.status, r.params, Number.isFinite(fm) ? `F max ${fmt(fm, 2)} N` : '', r.saved ? r.saved : ''].filter(Boolean).join(' · ');
     return `<li class="${r === selected ? 'sel' : ''}"><input type="checkbox" data-show="${i}" ${r.show ? 'checked' : ''} aria-label="${esc(r.name)} im Diagramm zeigen">
       <button class="name" data-sel="${i}"><span class="swatch" style="background:${r.color}"></span>${esc(r.name)}<span class="info">${esc(info)}</span></button>
-      <button class="btn small" data-csv="${i}">CSV</button></li>`;
+      <button class="btn small" data-csv="${i}">CSV</button><button class="btn small" data-mp4="${i}" title="Video des Versuchs (Diagramme in Echtzeit, LED-Blitze bei Start und Ende)"${r === current ? ' disabled' : ''}>MP4</button></li>`;
   }).join('');
   updateCorrUi();
   renderMetrics();
   redraw();
 }
 $('runs').addEventListener('click', (e) => {
-  const t = e.target.closest('[data-sel],[data-csv],[data-show]');
+  const t = e.target.closest('[data-sel],[data-csv],[data-show],[data-mp4]');
   if (!t) return;
   if (t.dataset.sel) { selected = runs[t.dataset.sel]; selected.show = true; renderRuns(); }
+  if (t.dataset.mp4) exportMp4(runs[t.dataset.mp4], t);
   if (t.dataset.csv) download(csvName(runs[t.dataset.csv]), toCsv(runs[t.dataset.csv]), 'text/csv');
   if (t.dataset.show) { runs[t.dataset.show].show = t.checked; renderRuns(); }
 });
@@ -708,7 +715,8 @@ $('runs').addEventListener('click', (e) => {
 function toCsv(r) {
   const n = (v, d) => (Number.isFinite(v) ? v.toFixed(d) : '');
   const tau = Number.isFinite(r.tau) ? r.tau : st.lag?.tau;
-  return [`# ${r.name}`, `# ${r.params}`, Number.isFinite(tau) ? `# verzoegerung_s=${tau}` : '# verzoegerung: nicht gemessen', 't_s,weg_mm,weg_korr_mm,kraft_N,phase,zyklus,v_mm_s',
+  const sync = r.hasSync ? [`# sync_led_start_t_s=0.000 (LED an D8 geht bei t_s = 0 für 200 ms an)`, ...(Number.isFinite(r.syncStop) ? [`# sync_led_stop_t_s=${r.syncStop.toFixed(3)} (LED an, 200 ms)`] : [])] : [];
+  return [`# ${r.name}`, `# ${r.params}`, Number.isFinite(tau) ? `# verzoegerung_s=${tau}` : '# verzoegerung: nicht gemessen', ...sync, 't_s,weg_mm,weg_korr_mm,kraft_N,phase,zyklus,v_mm_s',
     ...r.points.map((p) => [p.t.toFixed(3), p.s.toFixed(3), n(p.sc, 3), n(p.F, 4), p.ph, p.cyc, n(p.v, 3)].join(','))].join('\n') + '\n';
 }
 const csvName = (r) => (r.file ?? r.name.replace(/[^\wäöüÄÖÜß.-]+/g, '_')).replace(/\.csv$/, '') + '.csv';
@@ -735,7 +743,9 @@ function parseCsv(text, file) {
   const slowTxt = +m.langsam_mm_s > 0 && slowParts.length ? ` · ${slowParts.join('/')} ${fmt(+m.langsam_mm_s, 1)} mm/s` : '';
   const tauTxt = Number.isFinite(tau) ? ` · τ ${fmt(tau * 1000, 0)} ms` : '';
   const params = m.ziel_mm ? `Ziel ${fmt(+m.ziel_mm, 1)} mm · ${fmt(+m.v_mm_s, 1)} mm/s · Halten ${fmt(+m.halten_s, 0)} s · ${m.zyklen} Zyklen · Grenze ${fmt(+m.kraftgrenze_N, 1)} N${slowTxt}${tauTxt}` : '';
-  const r = { name: file.replace(/\.csv$/, ''), file, params, targetMm: +m.ziel_mm || 0, tau, points, status: 'geladen', fromCsv: true };
+  const all = meta.join('\n');
+  const stopMatch = all.match(/sync_led_stop_t_s=(-?[0-9.]+)/);
+  const r = { name: file.replace(/\.csv$/, ''), file, params, targetMm: +m.ziel_mm || 0, tau, points, status: 'geladen', fromCsv: true, hasSync: /sync_led_start_t_s=/.test(all), syncStop: stopMatch ? +stopMatch[1] : NaN };
   return r;
 }
 $('fileIn').addEventListener('change', async (e) => {
@@ -778,6 +788,241 @@ document.addEventListener('click', (e) => {
   if (type === 'svg') download(`${out.name}.svg`, out.svg, 'image/svg+xml'); else exportPng(out);
 });
 $('bCsv').addEventListener('click', () => { if (selected) download(csvName(selected), toCsv(selected), 'text/csv'); else say('Kein Versuch ausgewählt.', 'err'); });
+
+// ---------- Video (MP4) ----------
+// Rendert einen Versuch in Echtzeit (1 s Video = 1 s Versuch) als H.264-MP4, direkt im Browser (WebCodecs, ohne Zusatzpakete).
+// Videozeit = t_s + MP4_PRE. Die LED-Anzeige im Video blitzt wie die echte Sync-LED bei t_s = 0 und beim Ende,
+// so lassen sich Kamera- und Diagrammvideo im Schnittprogramm Bild für Bild übereinanderlegen.
+const MP4_W = 1920, MP4_H = 1080, MP4_FPS = 30, MP4_PRE = 1, MP4_POST = 2, LED_S = 0.2;
+const PHASE_NAME = { L: 'Spannen', H: 'Halten', U: 'Entspannen', I: 'Stand', J: 'Fahrt' };
+let mp4Busy = false;
+
+function u32(v) { return [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]; }
+function u16(v) { return [(v >>> 8) & 255, v & 255]; }
+function bytes(parts) {
+  const arrs = parts.map((p) => (p instanceof Uint8Array ? p : Uint8Array.from(p)));
+  const out = new Uint8Array(arrs.reduce((n, a) => n + a.length, 0));
+  let o = 0;
+  for (const a of arrs) { out.set(a, o); o += a.length; }
+  return out;
+}
+function box(type, ...parts) {
+  const body = bytes(parts);
+  return bytes([u32(body.length + 8), [...type].map((c) => c.charCodeAt(0)), body]);
+}
+const fullBox = (type, ver, flags, ...parts) => box(type, [ver, (flags >> 16) & 255, (flags >> 8) & 255, flags & 255], ...parts);
+const MATRIX = [0x00010000, 0, 0, 0, 0x00010000, 0, 0, 0, 0x40000000].flatMap(u32);
+
+// Minimaler MP4-Muxer: eine H.264-Spur, alle Bilder in einem Block, moov vor mdat (startet sofort im Player).
+function muxMp4(samples, avcC, w, h, fps) {
+  const ts = fps * 1000, dt = 1000, n = samples.length, durMs = Math.round(n * 1000 / fps);
+  const keys = samples.flatMap((s, i) => (s.key ? [i + 1] : []));
+  const ftyp = box('ftyp', [...'isom'].map((c) => c.charCodeAt(0)), u32(512), [...'isomiso2avc1mp41'].map((c) => c.charCodeAt(0)));
+  const moov = (offset) => box('moov',
+    fullBox('mvhd', 0, 0, u32(0), u32(0), u32(1000), u32(durMs), u32(0x00010000), u16(0x0100), u16(0), u32(0), u32(0), MATRIX, new Array(24).fill(0), u32(2)),
+    box('trak',
+      fullBox('tkhd', 0, 3, u32(0), u32(0), u32(1), u32(0), u32(durMs), u32(0), u32(0), u16(0), u16(0), u16(0), u16(0), MATRIX, u32(w << 16), u32(h << 16)),
+      box('mdia',
+        fullBox('mdhd', 0, 0, u32(0), u32(0), u32(ts), u32(n * dt), u16(0x55c4), u16(0)),
+        fullBox('hdlr', 0, 0, u32(0), [...'vide'].map((c) => c.charCodeAt(0)), u32(0), u32(0), u32(0), [...'VideoHandler'].map((c) => c.charCodeAt(0)), [0]),
+        box('minf',
+          fullBox('vmhd', 0, 1, u16(0), u16(0), u16(0), u16(0)),
+          box('dinf', fullBox('dref', 0, 0, u32(1), fullBox('url ', 0, 1))),
+          box('stbl',
+            fullBox('stsd', 0, 0, u32(1), box('avc1', [0, 0, 0, 0, 0, 0], u16(1), u16(0), u16(0), u32(0), u32(0), u32(0), u16(w), u16(h),
+              u32(0x00480000), u32(0x00480000), u32(0), u16(1), new Array(32).fill(0), u16(0x18), u16(0xffff), box('avcC', avcC))),
+            fullBox('stts', 0, 0, u32(1), u32(n), u32(dt)),
+            fullBox('stss', 0, 0, u32(keys.length), keys.flatMap(u32)),
+            fullBox('stsc', 0, 0, u32(1), u32(1), u32(n), u32(1)),
+            fullBox('stsz', 0, 0, u32(0), u32(n), samples.flatMap((s) => u32(s.data.length))),
+            fullBox('stco', 0, 0, u32(1), u32(offset)))))));
+  const size = samples.reduce((a, s) => a + s.data.length, 0);
+  const head = ftyp.length + moov(0).length + 8;
+  return new Blob([ftyp, moov(head), bytes([u32(size + 8), [...'mdat'].map((c) => c.charCodeAt(0))]), ...samples.map((s) => s.data)], { type: 'video/mp4' });
+}
+
+// Zeichnet ein Bild des Versuchs zum Zeitpunkt t (s, Versuchszeit).
+function mp4Painter(r, th) {
+  const fs = 22, W = MP4_W, H = MP4_H, HH = 170;
+  const pts = r.points.filter((p) => Number.isFinite(p.t));
+  const valid = pts.filter((p) => Number.isFinite(p.F));
+  const tEnd = Math.max(pts.at(-1)?.t ?? 0, Number.isFinite(r.syncStop) ? r.syncStop + LED_S : 0);
+  const t0 = -MP4_PRE, t1 = tEnd + MP4_POST;
+  const flashes = r.hasSync ? [0, ...(Number.isFinite(r.syncStop) ? [r.syncStop] : [])] : [];
+  const fsO = { id: 'v1', x: 0, y: HH, w: 1140, h: H - HH, fs, xd: domain([...valid.map(S), r.targetMm ?? 0], 5), yd: domain(valid.map((p) => p.F), 1), xLabel: 'Weg s in mm', yLabel: 'Kraft F in N', series: [] };
+  const half = (H - HH) / 2;
+  const fO = { id: 'v2', x: 1140, y: HH, w: W - 1140, h: half, fs, xd: [t0, t1], yd: fsO.yd, noXLabel: true, xLabel: '', yLabel: 'F in N', series: [] };
+  const sO = { id: 'v3', x: 1140, y: HH + half, w: W - 1140, h: half, fs, xd: [t0, t1], yd: domain(pts.map((p) => p.s), 5), xLabel: 'Zeit t in s', yLabel: 's in mm', series: [] };
+  const frames = [fsO, fO, sO].map(plotFrame);
+  const bgSvg = svgDoc(W, H, th, `<rect width="${W}" height="${HH}" fill="${th.soft}"/>${plot(fsO, th)}${plot(fO, th)}${plot(sO, th)}`);
+  const font = (wt, px) => `${wt} ${px}px system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif`;
+  const ix = (t) => { let lo = 0, hi = pts.length - 1, k = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (pts[m].t <= t) { k = m; lo = m + 1; } else hi = m - 1; } return k; };
+  const lerp = (a, b, f) => a + (b - a) * f;
+  const fmax = [];
+  let run = -Infinity;
+  for (const p of pts) { if (Number.isFinite(p.F) && p.F > run) run = p.F; fmax.push(run); }
+  const cycs = [...new Set(pts.map((p) => p.cyc).filter((c) => c > 0))];
+
+  function strokeSegs(ctx, fr, segs, x, y) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(fr.L, fr.T - 2, fr.R - fr.L, fr.B - fr.T + 4); ctx.clip();
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.lineWidth = fs * 0.19;
+    for (const seg of segs) {
+      if (seg.pts.length < 2) continue;
+      ctx.strokeStyle = cycleColor(seg.cyc, th);
+      ctx.setLineDash(phaseDash(seg.ph, fs).split(' ').filter(Boolean).map(Number));
+      ctx.beginPath();
+      seg.pts.forEach((q, i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, fr.sx(q[0]), fr.sy(q[1])));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function dot(ctx, x, y, color) {
+    ctx.beginPath(); ctx.arc(x, y, fs * 0.38, 0, Math.PI * 2);
+    ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = fs * 0.12; ctx.strokeStyle = th.bg; ctx.setLineDash([]); ctx.stroke();
+  }
+  function vline(ctx, fr, x, color, dash, width) {
+    if (x < fr.L || x > fr.R) return;
+    ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash);
+    ctx.beginPath(); ctx.moveTo(x, fr.T); ctx.lineTo(x, fr.B); ctx.stroke(); ctx.restore();
+  }
+
+  return {
+    frames: Math.ceil((t1 - t0) * MP4_FPS),
+    tAt: (i) => t0 + i / MP4_FPS,
+    bgSvg,
+    draw(ctx, bg, t) {
+      ctx.drawImage(bg, 0, 0);
+      const k = ix(t);
+      let shown = k >= 0 ? pts.slice(0, k + 1) : [];
+      let head = shown.at(-1);
+      if (k >= 0 && k + 1 < pts.length && Number.isFinite(pts[k].F) && Number.isFinite(pts[k + 1].F)) {
+        const a = pts[k], b = pts[k + 1], f = (t - a.t) / (b.t - a.t);
+        head = { ...a, t, s: lerp(a.s, b.s, f), sc: lerp(S(a), S(b), f), F: lerp(a.F, b.F, f) };
+        shown = [...shown, head];
+      }
+      const [ffs, ff, fsd] = frames;
+      // Kraft über Weg
+      strokeSegs(ctx, ffs, segments(shown, S, (p) => p.F));
+      // Zeitdiagramme: LED-Blitze als Linien, dann Kurven, dann Zeit-Cursor
+      for (const fr of [ff, fsd]) for (const ft of flashes) vline(ctx, fr, fr.sx(ft), '#f2b705', [fs * 0.3, fs * 0.3], 2);
+      strokeSegs(ctx, ff, segments(shown, (p) => p.t, (p) => p.F));
+      strokeSegs(ctx, fsd, segments(shown, (p) => p.t, (p) => p.s));
+      for (const fr of [ff, fsd]) vline(ctx, fr, fr.sx(t), th.mute, [], 1.5);
+      if (head && Number.isFinite(head.F)) {
+        const c = cycleColor(head.cyc, th);
+        dot(ctx, ffs.sx(S(head)), ffs.sy(head.F), c);
+        dot(ctx, ff.sx(head.t), ff.sy(head.F), c);
+        dot(ctx, fsd.sx(head.t), fsd.sy(head.s), c);
+      }
+      // Legende im Kraft-Weg-Diagramm
+      const leg = [...cycs.map((c) => ({ label: `Zyklus ${c}`, color: cycleColor(c, th) })), { label: 'Spannen', color: th.ink }, { label: 'Entspannen', color: th.ink, dash: phaseDash('U', fs) }, { label: 'Halten', color: th.ink, dash: phaseDash('H', fs) }];
+      ctx.font = font(400, fs * 0.92);
+      const lh = fs * 1.45, lw = Math.max(...leg.map((l) => ctx.measureText(l.label).width)) + fs * 3.6;
+      ctx.save();
+      ctx.globalAlpha = 0.92; ctx.fillStyle = th.bg; ctx.fillRect(ffs.L + fs * 0.6, ffs.T + fs * 0.4, lw, lh * leg.length + fs * 0.6);
+      ctx.globalAlpha = 1; ctx.strokeStyle = th.grid; ctx.lineWidth = 1; ctx.strokeRect(ffs.L + fs * 0.6, ffs.T + fs * 0.4, lw, lh * leg.length + fs * 0.6);
+      leg.forEach((l, i) => {
+        const y = ffs.T + fs * 0.7 + lh * (i + 0.5);
+        ctx.strokeStyle = l.color; ctx.lineWidth = fs * 0.2; ctx.lineCap = 'round';
+        ctx.setLineDash((l.dash ?? '').split(' ').filter(Boolean).map(Number));
+        ctx.beginPath(); ctx.moveTo(ffs.L + fs * 1.1, y); ctx.lineTo(ffs.L + fs * 2.6, y); ctx.stroke();
+        ctx.fillStyle = th.ink; ctx.fillText(l.label, ffs.L + fs * 3.0, y + fs * 0.35);
+      });
+      ctx.restore();
+      // Kopfzeile
+      ctx.save();
+      ctx.fillStyle = th.ink; ctx.font = font(700, fs * 1.15);
+      ctx.fillText(r.name, fs, fs * 1.7);
+      const nameW = ctx.measureText(r.name).width;
+      ctx.fillStyle = th.mute; ctx.font = font(400, fs * 0.82);
+      let info = r.params || '';
+      while (info && ctx.measureText(info).width > W - nameW - fs * 9) info = info.slice(0, -2);
+      ctx.fillText(info + (info !== (r.params || '') ? ' …' : ''), nameW + fs * 2, fs * 1.7);
+      const ph = head ? `${PHASE_NAME[head.ph] ?? head.ph}${head.cyc > 0 ? ` · Z${head.cyc}` : ''}` : (t < 0 ? 'Start folgt' : '–');
+      const fm = k >= 0 ? fmax[k] : NaN;
+      const vals = [['Zeit t', `${t < 0 ? '−' : ''}${fmt(Math.abs(t), 2)} s`], ['Kraft F', `${fmt(head?.F, 2)} N`], ['Weg s', `${fmt(head?.s, 2)} mm`], ['Phase', ph], ['F max', `${fmt(fm, 2)} N`]];
+      vals.forEach(([lab, v], i) => {
+        const x = fs + i * 330;
+        ctx.fillStyle = th.mute; ctx.font = font(500, fs * 0.8); ctx.fillText(lab.toUpperCase(), x, fs * 3.6);
+        ctx.fillStyle = th.ink; ctx.font = font(700, fs * 1.75); ctx.fillText(v, x, fs * 5.9);
+      });
+      // LED-Anzeige: leuchtet genau wie die Sync-LED am Prüfstand
+      const on = flashes.some((ft) => t >= ft && t < ft + LED_S);
+      const lx = W - fs * 3.2, ly = fs * 4.4;
+      ctx.beginPath(); ctx.arc(lx, ly, fs * 1.5, 0, Math.PI * 2);
+      if (on) { ctx.shadowColor = '#ffd23f'; ctx.shadowBlur = fs * 2; ctx.fillStyle = '#ffd23f'; } else { ctx.fillStyle = th.grid; }
+      ctx.fill(); ctx.shadowBlur = 0;
+      ctx.lineWidth = 2; ctx.strokeStyle = th.axis; ctx.stroke();
+      ctx.fillStyle = th.mute; ctx.font = font(500, fs * 0.75); ctx.textAlign = 'center';
+      ctx.fillText(flashes.length ? 'SYNC-LED' : 'KEINE LED', lx, ly + fs * 2.6);
+      ctx.restore();
+    },
+  };
+}
+
+// Kurze Pause für den Browser, ohne setTimeout (das wird in Hintergrund-Tabs stark gedrosselt).
+const yieldUi = () => new Promise((ok) => { const c = new MessageChannel(); c.port1.onmessage = () => ok(); c.port2.postMessage(0); });
+
+async function exportMp4(r, btn) {
+  if (mp4Busy) return say('Es läuft schon ein MP4-Export.', 'err');
+  if (r === current) return say('Der Versuch läuft noch. MP4 geht nach dem Ende.', 'err');
+  if (!r.points.length) return say('Keine Messwerte für ein Video.', 'err');
+  if (!('VideoEncoder' in window)) return say('Dieser Browser kann kein MP4 erzeugen. Bitte Chrome oder Edge verwenden.', 'err');
+  let config = null;
+  for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42e028']) {
+    const c = { codec, width: MP4_W, height: MP4_H, bitrate: 6_000_000, framerate: MP4_FPS, avc: { format: 'avc' } };
+    try { if ((await VideoEncoder.isConfigSupported(c)).supported) { config = c; break; } } catch {}
+  }
+  if (!config) return say('Dieser Browser kann kein H.264 kodieren. Bitte Chrome oder Edge verwenden.', 'err');
+  mp4Busy = true;
+  if (btn) btn.disabled = true;
+  try {
+    const painter = mp4Painter(r, screenTheme());
+    const bg = new Image();
+    const url = URL.createObjectURL(new Blob([painter.bgSvg], { type: 'image/svg+xml' }));
+    await new Promise((ok, bad) => { bg.onload = ok; bg.onerror = () => bad(new Error('Hintergrund')); bg.src = url; });
+    URL.revokeObjectURL(url);
+    const canvas = Object.assign(document.createElement('canvas'), { width: MP4_W, height: MP4_H });
+    const ctx = canvas.getContext('2d', { alpha: false });
+    const samples = [];
+    let avcC = null, fail = null;
+    const enc = new VideoEncoder({
+      output: (chunk, meta) => {
+        const d = meta?.decoderConfig?.description;
+        if (d && !avcC) avcC = new Uint8Array(ArrayBuffer.isView(d) ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d.slice(0));
+        const data = new Uint8Array(chunk.byteLength);
+        chunk.copyTo(data);
+        samples.push({ data, key: chunk.type === 'key' });
+      },
+      error: (e) => { fail = e; },
+    });
+    enc.configure(config);
+    const n = painter.frames, t0 = performance.now();
+    for (let i = 0; i < n; i++) {
+      if (fail) throw fail;
+      painter.draw(ctx, bg, painter.tAt(i));
+      const frame = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / MP4_FPS), duration: Math.round(1e6 / MP4_FPS) });
+      enc.encode(frame, { keyFrame: i % (MP4_FPS * 2) === 0 });
+      frame.close();
+      while (enc.encodeQueueSize > 6) await yieldUi();
+      if (i % 15 === 0) { say(`MP4 wird erstellt … ${Math.round(i / n * 100)} %`); await yieldUi(); }
+    }
+    await enc.flush();
+    enc.close();
+    if (fail) throw fail;
+    if (!avcC) throw new Error('Encoder lieferte keine H.264-Beschreibung');
+    const name = csvName(r).replace(/\.csv$/, '') + '.mp4';
+    download(name, muxMp4(samples, avcC, MP4_W, MP4_H, MP4_FPS));
+    const lenS = n / MP4_FPS;
+    say(`MP4 gespeichert (${name}, ${fmt(lenS, 1)} s, erstellt in ${fmt((performance.now() - t0) / 1000, 0)} s). ${r.hasSync ? `LED-Start bei ${fmt(MP4_PRE, 1)} s im Video.` : 'Ohne LED-Signal in den Daten.'}`, 'ok');
+  } catch (e) {
+    say(`MP4 fehlgeschlagen: ${e.message ?? e}`, 'err');
+  } finally {
+    mp4Busy = false;
+    if (btn) btn.disabled = false;
+  }
+}
 
 // ---------- Verbindung ----------
 function say(text, cls = '') { const m = $('msg'); m.textContent = text; m.title = text; m.className = `msg ${cls}`; }
@@ -822,6 +1067,13 @@ function onLine(line) {
   for (const w of [...waiters]) if (w.re.test(line)) { clearTimeout(w.t); waiters.splice(waiters.indexOf(w), 1); w.ok(line); }
   if (line.startsWith('M,')) return;
   log(line);
+  if (line.startsWith('SYNC,')) {
+    const [, ms, tag] = line.split(',');
+    if (tag === 'start') st.syncStartMs = +ms;
+    else if (tag === 'stop' && current?.ms0 !== undefined) current.syncStop = (+ms - current.ms0) / 1000;
+    else if (tag === 'test') say('LED geblitzt (200 ms).', 'ok');
+    return;
+  }
   if (line.startsWith('PREFS ')) {
     if (!prefsDirty) {
       try {
@@ -897,7 +1149,10 @@ function onLine(line) {
     };
     // Letzter Wert vor dem Start ist der Ausgangspunkt bei s = 0.
     const last = live.at(-1);
-    if (last) { current.ms0 = last.ms; current.points.push({ ...last, t: 0, ph: 'L', cyc: 1 }); }
+    // Mit Sync-LED liegt t = 0 genau auf dem Start-Blitz (SYNC,start kommt direkt vor RUN).
+    if (Number.isFinite(st.syncStartMs)) { current.ms0 = st.syncStartMs; current.hasSync = true; }
+    st.syncStartMs = NaN;
+    if (last) { current.ms0 ??= last.ms; current.points.push({ ...last, t: 0, ph: 'L', cyc: 1 }); }
     addRun(current);
     banner('');
     say('Versuch läuft. STOPP oder Esc hält sofort an.');
@@ -993,6 +1248,7 @@ $('corr').addEventListener('change', () => { recomputeMetrics(); });
 $('inWin').addEventListener('change', sendWin);
 
 $('bZero').onclick = () => send('zero');
+$('bLed').onclick = () => send('led');
 $('bTare').onclick = () => {
   if (st.tared && Number.isFinite(st.F) && Math.abs(st.F) > 1.0 && !confirm(`Die Wägezelle zeigt aktuell ${fmt(st.F, 1)} N. Zum Tarieren sollte kein Band eingehängt sein.\n\nTrotzdem neu tarieren und gespeicherte Tara überschreiben?`)) return;
   send('tare');
