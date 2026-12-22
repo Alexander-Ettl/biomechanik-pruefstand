@@ -86,6 +86,14 @@ Sicherheit im Sketch: Versuche (`run`) nur nach Tara und innerhalb des Fensters 
 
 Ohne Arduino: `node scripts/arduino.mjs measure --sim` startet einen Simulator mit erfundenem Gummiband. Damit lässt sich die Seite ausprobieren. Die Daten landen in `messungen/simulation/` und werden nicht committet.
 
+### Nach einer USB-Unterbrechung
+
+Der Messserver bleibt bei abgezogenem Arduino erreichbar. Ein laufender Versuch endet in beiden CSV-Dateien mit einem Abbruchvermerk. Die Kurven bleiben im offenen Tab erhalten. Eine getrennte Verbindung ist keine Bestätigung, dass der Motor steht.
+
+Den Schlitten sichern und den Prüfstand entlasten. Das Arduino-USB-Kabel wieder anschließen und oben neben **STOPP** auf **Neustart** klicken. Beim Verbinden kann der Mega neu starten, die Haltekraft kann wegfallen und der Wegzähler auf null springen. Vor der nächsten Fahrt den mechanischen Nullpunkt prüfen. Ein unterbrochener Versuch läuft nicht automatisch weiter.
+
+Solange der Arduino verbunden ist, blockiert der Server den Neustart bei Fahrt oder aktivem Haltestrom. Bei mehreren Boards den Port beim Programmstart mit `--port` festlegen. Ohne Portvorgabe sucht **Neustart** das Board erneut. Wenn der Server selbst beendet wurde, mit `node scripts/arduino.mjs measure --wait` die Seite starten und die neue Adresse öffnen. Erst der Knopf verbindet den Arduino.
+
 ### Video-Synchronisation mit zwei LEDs und MP4
 
 [Schaltplan als PDF](../output/pdf/Pruefstand-Verdrahtung-2026-12-22.pdf) · [KiCad-Quelldatei](wiring/Pruefstand.kicad_sch)

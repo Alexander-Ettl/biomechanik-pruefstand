@@ -30,6 +30,15 @@
   .pill::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--live); }
   .pill.on::before { background:var(--ok); }
   .pill.sim::before { background:var(--hold); }
+  .pill.off { color:var(--warn); background:var(--warnbg); border-color:transparent; }
+  .pill.off::before { background:var(--warn); }
+  #restart:not([hidden]) { display:inline-flex; align-items:center; gap:7px; font-size:14px; font-weight:600; }
+  @media (max-width:880px) { .top .sub { display:none; } }
+  @media (max-width:600px) {
+    .top { min-height:52px; height:auto; flex-wrap:wrap; gap:6px; padding:7px; }
+    .top .pill { order:4; flex-basis:100%; justify-content:center; }
+    #banner { top:100px; }
+  }
   .stop { background:var(--warn); color:#fff; border:0; border-radius:9px; padding:8px 26px; font-weight:700; font-size:15px; letter-spacing:.05em; cursor:pointer; }
   .stop:disabled { opacity:.35; cursor:not-allowed; }
   .stop:focus-visible { outline:3px solid color-mix(in srgb, var(--warn) 45%, transparent); outline-offset:2px; }
@@ -203,6 +212,10 @@
   <span class="sub">Kraft–Weg-Messung · Sketch BandTest</span>
   <span class="grow"></span>
   <span id="conn" class="pill">nicht verbunden</span>
+  <button id="restart" class="btn" hidden title="Arduino neu verbinden. Messkurven bleiben erhalten.">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6M3.5 10a9 9 0 1 1 2 8"/></svg>
+    <span>Neustart</span>
+  </button>
   <button id="stop" class="stop" title="Sofort stoppen (Esc)">STOPP</button>
 </header>
 <div id="simbar" class="simbar" hidden><b>SIMULATION</b> · kein Arduino verbunden: Der Motor fährt nicht, alle Kraft- und Wegwerte sind erfunden. Für echte Messungen <code>BandTest</code> hochladen und <code>node scripts/arduino.mjs measure</code> ohne <code>--sim</code> starten.</div>
@@ -639,11 +652,14 @@ function updateLive() {
   $('meterBar').style.width = `${(r * 100).toFixed(1)}%`;
   $('meter').classList.toggle('high', r > 0.85);
   $('vPhase').dataset.p = st.phase;
-  $('vPhase').textContent = PH_NAME[st.phase] ?? st.phase;
+  $('vPhase').textContent = st.connected ? (PH_NAME[st.phase] ?? st.phase) : '–';
   const dis = !online || !st.connected || st.busy || lagRun;
   for (const b of document.querySelectorAll('.hw')) b.disabled = dis;
   $('bRun').disabled = dis || !st.tared;
   $('stop').disabled = !online;
+  $('restart').hidden = !online;
+  $('restart').disabled = st.connecting || st.restarting || (st.connected && (st.busy || !!current || lagRun));
+  $('restart').classList.toggle('primary', !st.connected);
 }
 
 // ---------- Kennwerte ----------
@@ -1053,7 +1069,7 @@ function log(line) {
   if (atEnd) el.scrollTop = el.scrollHeight;
 }
 async function send(cmd) {
-  if (!online) return false;
+  if (!online || (!st.connected && cmd !== 'x')) return false;
   if (cmd !== 'x') banner('');
   try {
     const r = await fetch(`send?t=${token}`, { method: 'POST', body: cmd });
@@ -1064,7 +1080,51 @@ async function send(cmd) {
 const kv = (s) => Object.fromEntries(s.trim().split(/\s+/).map((x) => x.split('=')));
 const mmToP = (mm) => Math.round(mm / st.mmpp);
 
+// Die Uhr des Arduino beginnt nach dem Öffnen des Ports erneut bei null.
+// Nur den Live-Puffer verwerfen. Bereits erfasste Versuche bleiben exportierbar.
+let connectionEpoch = 0;
+function lostConnection(message, connecting = false) {
+  connectionEpoch++;
+  lagAbort = true;
+  for (const w of waiters.splice(0)) { clearTimeout(w.t); w.ok('Verbindung unterbrochen'); }
+  if (current) {
+    current.status = 'abgebrochen (Verbindung unterbrochen)';
+    current.metrics = metrics(current.points);
+    current = null;
+  }
+  live.length = 0;
+  Object.assign(st, { connected: false, connecting, winSent: false, busy: false, tared: false,
+    syncStartMs: NaN, F: NaN, s: NaN, lim: NaN, phase: 'I' });
+  $('conn').className = connecting ? 'pill' : 'pill off';
+  $('conn').textContent = connecting ? 'Verbinde …' : 'Verbindung getrennt';
+  $('restart').querySelector('span').textContent = connecting ? 'Suche …' : 'Neustart';
+  banner(connecting ? '' : message);
+  say(connecting ? 'Suche Arduino …' : 'Keine Livewerte.', connecting ? '' : 'err');
+  updateLive();
+  renderRuns();
+}
+
+$('restart').onclick = async () => {
+  if (!confirm('Arduino neu verbinden? Der Wegzähler kann auf null springen und der Motor die Haltekraft verlieren. Nur fortfahren, wenn der Schlitten entlastet und gesichert ist. Die Messkurven bleiben erhalten.')) return;
+  st.restarting = true;
+  updateLive();
+  try {
+    const res = await fetch(`restart?t=${token}`, { method: 'POST' });
+    if (!res.ok) banner(res.status === 403 ? 'Sitzung abgelaufen. Aktuelle Adresse aus dem Terminal öffnen.' : await res.text());
+  } catch {
+    banner('Messserver nicht erreichbar. „node scripts/arduino.mjs measure“ starten und die neue Adresse öffnen.');
+  } finally {
+    st.restarting = false;
+    updateLive();
+  }
+};
+
 function onLine(line) {
+  if (line === 'CONNECTING' || line.startsWith('OFFLINE ')) {
+    log(line);
+    lostConnection(line.slice(8), line === 'CONNECTING');
+    return;
+  }
   if (line.startsWith('D,')) {
     const [, ms, pos, , f, ph, cyc, pps] = line.split(',');
     const p = { ms: +ms, t: +ms / 1000, s: +pos * st.mmpp, F: f === '' ? NaN : +f, ph, cyc: +cyc, v: +(pps ?? 0) * st.mmpp, sc: NaN };
@@ -1126,6 +1186,11 @@ function onLine(line) {
     recomputeMetrics();
   } else if (line.startsWith('BRIDGE')) {
     st.connected = true;
+    st.connecting = false;
+    $('restart').querySelector('span').textContent = 'Neustart';
+    banner('');
+    say('Verbunden. Vor der nächsten Fahrt den Wegnullpunkt prüfen.', 'ok');
+    updateLive();
     $('conn').textContent = line.includes('Simulation') ? 'Simulation (kein Arduino)' : line.replace('BRIDGE verbunden mit ', 'verbunden · ');
     $('conn').className = `pill ${line.includes('Simulation') ? 'sim' : 'on'}`;
     $('simbar').hidden = !line.includes('Simulation');
@@ -1171,6 +1236,7 @@ function onLine(line) {
     if (last) { current.ms0 ??= last.ms; current.points.push({ ...last, t: 0, ph: 'L', cyc: 1 }); }
     addRun(current);
     banner('');
+    updateLive();
     say('Versuch läuft. STOPP oder Esc hält sofort an.');
   } else if (line.startsWith('DONE') || line.startsWith('STOP')) {
     if (current) {
@@ -1203,10 +1269,7 @@ function connect() {
   const es = new EventSource(`events?t=${token}`);
   es.onmessage = (e) => onLine(JSON.parse(e.data));
   es.onerror = () => {
-    st.connected = false;
-    $('conn').textContent = 'Verbindung unterbrochen';
-    $('conn').className = 'pill';
-    updateLive();
+    lostConnection('Messserver nicht erreichbar. Bei beendetem Server „node scripts/arduino.mjs measure“ starten und die neue Adresse öffnen.');
   };
 }
 
@@ -1290,8 +1353,9 @@ $('bRun').onclick = async () => {
   if (bad) return say(bad, 'err');
   savePrefs(true);
   const slowCmd = slowOn ? `slow ${Math.round(vs / st.mmpp)} ${slowF} ${slowAuto ? 1 : 0}` : 'slow 0 0 0';
+  const epoch = connectionEpoch;
   for (const c of [`win ${mmToP(win)}`, `v ${Math.round(v / st.mmpp)}`, `lim ${lim}`, slowCmd, `run ${mmToP(target)} ${Math.round(hold * 1000)} ${cyc}`]) {
-    if (!(await send(c))) return;
+    if (epoch !== connectionEpoch || !(await send(c))) return;
   }
 };
 
@@ -1306,8 +1370,9 @@ function waitLine(re, ms) {
 }
 // Fahrt senden und auf ihr Ende warten. Liefert Start- und Endzeit der Fahrt (Arduino-Uhr).
 async function move(cmd) {
+  if (lagAbort) throw new Error('abgebrochen');
   const done = waitLine(/^(M,|ERR|STOP)/, 30000);
-  if (!(await send(cmd))) throw new Error(`${cmd} nicht gesendet`);
+  if (!(await send(cmd))) { done.catch(() => {}); throw new Error(`${cmd} nicht gesendet`); }
   const l = await done;
   if (!l.startsWith('M,')) throw new Error(l);
   const [, t0, t1] = l.split(',');
@@ -1352,7 +1417,9 @@ async function measureLag() {
   lagRun = true; lagAbort = false; updateLive();
   $('lagSteps').textContent = '';
   try {
-    for (const c of [`win ${mmToP(win)}`, 'v 1200', `lim ${num('inLim')}`]) await send(c);
+    for (const c of [`win ${mmToP(win)}`, 'v 1200', `lim ${num('inLim')}`]) {
+      if (lagAbort || !(await send(c))) throw new Error('abgebrochen');
+    }
     lagMsg('Band vorspannen bis 1 N …');
     while (!(st.F >= 1)) {
       if (lagAbort) throw new Error('abgebrochen');
@@ -1371,6 +1438,7 @@ async function measureLag() {
       }
     }
     await sleep(1500);
+    if (lagAbort) throw new Error('abgebrochen');
     const r = estimateLag(events);
     await send('v 1200');
     lagMsg('Zurück auf 0 …');
@@ -1384,7 +1452,7 @@ async function measureLag() {
   } catch (e) {
     lagMsg(`Verzögerungsmessung: ${e.message}. ${st.s > 0.001 ? 'Mit „Zurück auf 0“ entspannen.' : ''}`, 'err');
   } finally {
-    if (!st.busy) await send(`v ${Math.max(10, Math.min(st.vmax, Math.round(num('inV') / st.mmpp) || 1200))}`);
+    if (st.connected && !lagAbort && !st.busy) await send(`v ${Math.max(10, Math.min(st.vmax, Math.round(num('inV') / st.mmpp) || 1200))}`);
     lagRun = false;
     updateLive();
   }

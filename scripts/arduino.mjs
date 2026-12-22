@@ -11,14 +11,15 @@
 //   node scripts/arduino.mjs sync                  Port und Board für die VS-Code-Erweiterung eintragen
 //   node scripts/arduino.mjs monitor [Baud]        serielle Ausgabe lesen (Standard 115200)
 //   node scripts/arduino.mjs tune [Port-Nr]        Motor-Tuning-Seite (docs/Motor-Tuning.html) mit dem Arduino verbinden, Standard 8765
-//   node scripts/arduino.mjs measure [Port-Nr] [--sim]  Bandversuch live (docs/Bandversuch.html, Sketch BandTest), Standard 8766;
-//                                                  speichert jeden Versuch als CSV in messungen/. --sim ohne Arduino
+//   node scripts/arduino.mjs measure [Port-Nr] [--sim|--wait]  Bandversuch live (docs/Bandversuch.html, Sketch BandTest), Standard 8766;
+//                                                  speichert jeden Versuch als CSV in messungen/. --sim ohne Arduino, --wait verbindet erst per Neustart-Knopf
 //   node scripts/arduino.mjs serial [--send Text]... [--until Regex] [--timeout ms]
 //                                                  skriptbare Sitzung (für Agents): Texte senden, Ausgabe fortlaufend ausgeben
 //
 // Optional: --port COM5 oder --port /dev/ttyACM0, wenn mehrere Boards hängen.
 // Board: Mega 2560 oder Uno R3 werden am Port erkannt; ohne Arduino gilt Mega (--board uno|mega erzwingt).
 
+import { measureLink } from './measure-link.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
@@ -146,9 +147,9 @@ function syncEditorConfig({ quiet = false } = {}) {
   }
 }
 
-function detect(portArg) {
-  const r = run(['board', 'list', '--format', 'json'], { quiet: true });
-  if (r.status !== 0) die(`board list fehlgeschlagen: ${r.stderr}`);
+function detect(portArg, fail = die) {
+  const r = run(['board', 'list', '--format', 'json'], { quiet: true, timeout: 10000 });
+  if (r.status !== 0) fail(`board list fehlgeschlagen: ${r.stderr}`);
   const list = JSON.parse(r.stdout).detected_ports ?? [];
   const serial = list.filter((p) => p.port.protocol === 'serial');
   const mega = serial.filter((p) => p.matching_boards?.some((b) => Object.values(BOARDS).some((x) => b.fqbn?.startsWith(x.prefix))));
@@ -194,12 +195,12 @@ function portHolders(port) {
   });
 }
 
-function requirePortFree(port) {
+function requirePortFree(port, fail = die) {
   const holders = portHolders(port);
   if (!holders.length) return;
   const list = holders.map((h) => `${h.name} (PID ${h.pid})`).join(', ');
   const editor = holders.some((h) => /^(code|codium|electron|antigravity)/i.test(h.name));
-  die(`${port} ist belegt von ${list}.${editor ? ' Das ist vermutlich der Serial Monitor im Editor: im Monitor-Panel "Stop Monitoring" klicken (oder Panel schließen) und nicht neu öffnen.' : ' Programm beenden, dann erneut.'}`);
+  fail(`${port} ist belegt von ${list}.${editor ? ' Das ist vermutlich der Serial Monitor im Editor: im Monitor-Panel "Stop Monitoring" klicken (oder Panel schließen) und nicht neu öffnen.' : ' Programm beenden, dann erneut.'}`);
 }
 
 function sketchDir(name) {
@@ -400,7 +401,7 @@ Wenn alles stimmt: node scripts/arduino.mjs selftest --confirm`);
 }
 
 // Verbindung zum Arduino über arduino-cli monitor. Liefert Zeilen und nimmt Befehle an.
-function serialLink(port) {
+function serialLink(port, onClose = () => process.exit(0)) {
   const mon = spawn(cliPath, ['--no-color', 'monitor', '--port', port, '--config', 'baudrate=115200', '--quiet', '--raw'], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'] });
   const listeners = [];
   let buf = '';
@@ -413,12 +414,18 @@ function serialLink(port) {
       for (const fn of listeners) fn(line);
     }
   });
-  mon.on('close', () => { console.log('arduino-cli monitor beendet.'); process.exit(0); });
+  mon.on('error', (err) => console.error(err.message));
+  mon.stdin.on('error', () => mon.kill()); // EPIPE beim Abziehen
+  const closed = new Promise((resolve) => mon.once('close', () => {
+    console.log('arduino-cli monitor beendet.');
+    resolve();
+    onClose();
+  }));
   return {
     label: port,
     onLine: (fn) => listeners.push(fn),
     write: (text) => { try { mon.stdin.write(`${text}\n`); } catch { /* Monitor beendet */ } },
-    close: () => mon.kill(),
+    close: () => { mon.kill(); return closed; },
   };
 }
 
@@ -432,6 +439,7 @@ function startBridge({ link, pageFile, allowed, httpPort, title, heartbeat = fal
   const clients = new Set();
   const backlog = [];
   const broadcast = (line) => {
+    if (/^(OFFLINE |CONNECTING$)/.test(line)) backlog.length = 0;
     if (keep(line)) {
       backlog.push(line);
       if (backlog.length > 200) backlog.shift();
@@ -455,7 +463,7 @@ function startBridge({ link, pageFile, allowed, httpPort, title, heartbeat = fal
       res.end(readFileSync(pageFile));
     } else if (req.method === 'GET' && url.pathname === '/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
-      res.write(`data: ${JSON.stringify(`BRIDGE verbunden mit ${link.label}`)}\n\n`);
+      res.write(`data: ${JSON.stringify(link.connection ?? `BRIDGE verbunden mit ${link.label}`)}\n\n`);
       for (const l of greeting()) res.write(`data: ${JSON.stringify(l)}\n\n`);
       for (const l of backlog) res.write(`data: ${JSON.stringify(l)}\n\n`);
       clients.add(res);
@@ -463,6 +471,8 @@ function startBridge({ link, pageFile, allowed, httpPort, title, heartbeat = fal
         clients.delete(res);
         if (!clients.size) link.write('x'); // Seite zu: Motor anhalten
       });
+    } else if (req.method === 'POST' && url.pathname === '/restart' && link.restart) {
+      link.restart().then(() => res.writeHead(204).end(), (e) => res.writeHead(409).end(e.message));
     } else if (req.method === 'POST' && routes[url.pathname]) {
       let body = '';
       req.on('data', (d) => { body += d; if (body.length > 4000) req.destroy(); });
@@ -475,7 +485,7 @@ function startBridge({ link, pageFile, allowed, httpPort, title, heartbeat = fal
       req.on('end', () => {
         const line = body.trim();
         if (!allowed.test(line)) { res.writeHead(400).end('Befehl nicht erlaubt'); return; }
-        link.write(line);
+        if (link.write(line) === false) { res.writeHead(503).end('Arduino nicht verbunden.'); return; }
         res.writeHead(204).end();
       });
     } else {
@@ -510,7 +520,17 @@ function measure(args, portArg) {
   const pageFile = join(root, 'docs', 'Bandversuch.html');
   if (!existsSync(pageFile)) die('docs/Bandversuch.html fehlt.');
   const sim = args.includes('--sim');
-  const link = sim ? simLink() : openArduinoLink(portArg);
+  if (!sim) needCli();
+  const link = measureLink((onClose) => {
+    if (sim) return simLink();
+    const fail = (msg) => { throw new Error(msg); };
+    const { chosen, mega } = detect(portArg, fail);
+    if (!chosen) fail(portArg ? `Port ${portArg} fehlt. USB prüfen.` : mega.length > 1
+      ? 'Mehrere Arduinos erkannt. Nur den Prüfstand anschließen oder --port angeben.'
+      : 'Kein Arduino erkannt. USB prüfen und „Neustart“ wählen.');
+    requirePortFree(chosen.port.address, fail);
+    return serialLink(chosen.port.address, onClose);
+  });
   const outDir = join(root, 'messungen', ...(sim ? ['simulation'] : []));
   let status = {};
   let rec = null;
@@ -571,6 +591,12 @@ function measure(args, portArg) {
     return [t.toFixed(3), (Number(pos) * rec.mmpp).toFixed(3), corr, f, phOverride ?? ph, cycOverride ?? cyc, (Number(pps || 0) * rec.mmpp).toFixed(3), pos, raw].join(',');
   };
   link.onLine((line) => {
+    if (line === 'CONNECTING' || line.startsWith('OFFLINE ')) {
+      status = {};
+      lastD = null;
+      syncStartMs = null;
+      history.length = 0;
+    }
     if (line.startsWith('STATUS ')) {
       status = Object.fromEntries(line.slice(7).split(' ').map((kv) => kv.split('=')));
       // Gespeicherte Leerlauf-Tara nach Arduino-Neustart automatisch wieder setzen.
@@ -627,8 +653,8 @@ function measure(args, portArg) {
       const ms = Number(line.split(',')[1]);
       rec.t0 ??= ms;
       write(dataRow(line, (ms - rec.t0) / 1000));
-    } else if (rec && /^(DONE|STOP)/.test(line)) {
-      write(`# Ende: ${line}`);
+    } else if (rec && /^(DONE|STOP|OFFLINE |CONNECTING$)/.test(line)) {
+      write(`# Ende: ${/^(DONE|STOP)/.test(line) ? line : 'Abbruch (Verbindung unterbrochen)'}`);
       const rel = rec.file.slice(root.length + 1).replaceAll('\\', '/');
       console.log(`Gespeichert: ${rel} (+ _excel.csv)`);
       emitToPage.push(`SAVED ${rel}`);
@@ -662,10 +688,13 @@ function measure(args, portArg) {
   };
   // SAVED nach der DONE/STOP-Zeile an die Seite geben (gleicher Weg wie Arduino-Zeilen).
   const pageLink = {
-    ...link,
+    get connection() { return link.connection; },
+    get label() { return link.label; },
+    write: link.write, close: link.close, restart: link.restart,
     onLine: (fn) => link.onLine((line) => { fn(line); while (emitToPage.length) fn(emitToPage.shift()); }),
   };
   const allowed = /^(status|help|tare( -?\d+)?|zero|release|ping|x|!|win \d+|(lim|v|a) [0-9.]+|slow \d+ [0-9.]+( [01])?|(jog|go) -?\d+|run \d+ \d+ \d+|led)$/;
+  if (!args.includes('--wait')) link.restart();
   startBridge({ link: pageLink, pageFile, allowed, httpPort: Number(args.find((a) => /^\d+$/.test(a)) ?? 8766), title: sim ? 'Bandversuch (SIMULATION)' : 'Bandversuch', heartbeat: true, keep: (line) => /^(BandTest|STATUS)/.test(line), greeting, routes });
 }
 
@@ -707,7 +736,7 @@ function simLink() {
   const t0 = Date.now();
   let lastF = 0;
   let tick = 0;
-  setInterval(() => {
+  const timer = setInterval(() => {
     let pps = 0;
     if (s.moving) {
       pps = s.running && s.phase === 'L' && s.slow > 0 && s.legSlow ? s.slow : s.v;
@@ -758,7 +787,7 @@ function simLink() {
       }
     }
   }, 10);
-  setTimeout(() => { out('BandTest bereit (SIMULATION). Kein Arduino angeschlossen.'); status(); }, 300);
+  const boot = setTimeout(() => { out('BandTest bereit (SIMULATION). Kein Arduino angeschlossen.'); status(); }, 300);
   const handle = (line) => {
     const [cmd, a1, a2, a3] = line.trim().split(/\s+/);
     if (cmd === 'ping') return;
@@ -789,7 +818,7 @@ function simLink() {
     else if (cmd === 'led') sync('test');
     else out('ERR unbekannter Befehl, help');
   };
-  return { label: 'Simulation', onLine: (fn) => listeners.push(fn), write: handle, close: () => {} };
+  return { label: 'Simulation', onLine: (fn) => listeners.push(fn), write: handle, close: () => { clearInterval(timer); clearTimeout(boot); } };
 }
 
 const [cmd, ...rest] = process.argv.slice(2);
