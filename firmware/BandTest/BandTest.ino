@@ -23,6 +23,7 @@
 //          M,<Start-ms>,<Ende-ms>,<Pulse>  am Ende jeder Fahrt (für die Messung der HX711-Verzögerung)
 //          SYNC,<ms>,start|stop|test  200 ms Blitz: D8 grün | D9 rot | beide.
 //                                  start kommt direkt vor RUN, stop direkt vor STOP/DONE eines Versuchs.
+//          READY nach dem Start, sobald HX711 und Tara bereit sind (kein SYNC-Blitz).
 //          sonst Zeilen mit OK, ERR, STOP, RUN, CYCLE, DONE, STATUS.
 
 #include <HX711.h>
@@ -39,6 +40,8 @@ const uint8_t HX_SCK = 7;
 const uint8_t START_LED_PIN = 8;    // grün
 const uint8_t STOP_LED_PIN = 9;     // rot
 const unsigned long LED_MS = 200;   // 6 Bilder bei 30 fps, 12 bei 60 fps
+const unsigned long BOOT_PULSE_MS = 1600;
+const unsigned long READY_FLASH_MS = 600;
 
 // 8-mm-Spindel, 1/16-Mikroschritt (MS1/MS2/MS3 an VDD seit 2026-12-15): 8 mm / 3200 Pulse = 0,0025 mm/Puls.
 // Vollschritt war 0,04 mm/Puls (gemessen 15,4 mm für 384 Pulse, 2026-12-11).
@@ -135,6 +138,46 @@ SyncLed startLed = {START_LED_PIN, false, 0};
 SyncLed stopLed = {STOP_LED_PIN, false, 0};
 char lineBuf[40];
 uint8_t lineLen = 0;
+
+// Nur beim Hochfahren. Diese Anzeige erzeugt keine SYNC-Zeilen für CSV und Video.
+enum class Startup { Pulse, Ready, Done };
+Startup startup = Startup::Pulse;
+unsigned long startupSince = 0;
+
+void endStartup() {
+  if (startup == Startup::Done) return;
+  digitalWrite(STOP_LED_PIN, LOW);  // schaltet auch die PWM an D9 ab
+  digitalWrite(START_LED_PIN, LOW);
+  startup = Startup::Done;
+}
+
+void updateStartup(unsigned long now) {
+  const unsigned long elapsed = now - startupSince;
+  if (startup == Startup::Ready) {
+    if (elapsed >= READY_FLASH_MS) endStartup();
+    return;
+  }
+
+  // Erst am Ende eines ganzen roten Pulses auf Grün wechseln.
+  if (elapsed >= BOOT_PULSE_MS) {
+    startupSince = now;
+    digitalWrite(STOP_LED_PIN, LOW);
+    if (sensorOk && tared && !tareCount && !moving) {
+      startup = Startup::Ready;
+      digitalWrite(START_LED_PIN, HIGH);
+      Serial.println(F("READY HX711 und Tara bereit"));
+    }
+    return;
+  }
+
+  // Quadratische PWM-Kurve. Nur alle 8 ms rechnen, damit die Schrittpulse Vorrang haben.
+  static unsigned long lastFade = 0;
+  if (now - lastFade < 8) return;
+  lastFade = now;
+  const unsigned long ramp = elapsed < BOOT_PULSE_MS / 2 ? elapsed : BOOT_PULSE_MS - elapsed;
+  const unsigned int level = ramp * 255 / (BOOT_PULSE_MS / 2);
+  analogWrite(STOP_LED_PIN, level * level / 255);
+}
 
 void driverEnable(bool on) {
   digitalWrite(ENABLE_PIN, on ? LOW : HIGH);
@@ -436,6 +479,9 @@ void handleLine(char *s) {
     }
     if (!tared) { Serial.println(F("ERR erst Tara & Nullpunkt setzen")); return; }
     if (pos != 0) { Serial.println(F("ERR run startet nur bei Weg 0: go 0")); return; }
+    // Der grüne Startblitz braucht eine eigene, sichtbare Einschaltflanke.
+    if (startup == Startup::Ready) { Serial.println(F("ERR Gruenen Bereitschaftsblitz abwarten")); return; }
+    endStartup();
     runTarget = (long)v;
     holdMs = (unsigned long)w;
     cycles = (int)k;
@@ -457,6 +503,7 @@ void handleLine(char *s) {
     driverEnable(false);
     Serial.println(pos == 0 ? F("OK release") : F("OK release: Treiber aus, Weg nicht mehr gesichert"));
   } else if (!strcmp(cmd, "led")) {
+    endStartup();
     stopLed.flash(millis());
     syncFlash(F("test"), startLed);
   } else if (!strcmp(cmd, "help")) {
@@ -477,8 +524,9 @@ void setup() {
   scale.begin(HX_DOUT, HX_SCK);
   pinMode(HX_DOUT, INPUT_PULLUP);
   Serial.begin(115200);
-  Serial.println(F("BandTest bereit. Kein Endschalter. Erst Band schlaff: tare, zero. help fuer Befehle."));
+  Serial.println(F("BandTest startet. Kein Endschalter. Erst Band schlaff: tare, zero. help fuer Befehle."));
   printStatus();
+  startupSince = millis();
 }
 
 void loop() {
@@ -504,6 +552,7 @@ void loop() {
   stopLed.update(now);
 
   sampleForce();
+  if (startup != Startup::Done) updateStartup(millis());
 
   if ((moving || running) && millis() - lastRxMs > WATCHDOG_MS) stopAll(F("watchdog: keine Verbindung"));
 
