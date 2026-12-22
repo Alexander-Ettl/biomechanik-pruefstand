@@ -11,6 +11,7 @@
 
 - [ ] **Firmware mit gedrehtem Kraft-Vorzeichen hochladen:** `BandTest` (Motorsketch, nur mit jemandem am Prüfstand). Danach bei freier Zelle neu tarieren und prüfen: Zug = positive Kraft.
 - [ ] **Rollen neu drucken:** Sie sind beim Zusammenbau bzw. unter Zug gebrochen (Protokoll `messungen/2026-12-17_aufbau-protokoll.md`, Fotos).
+- [ ] **Treiberausfälle eingrenzen:** Elko direkt an VMOT/GND, 12-V-Leitung ohne Dupont-Stecker, Vref prüfen, defekte Treiber vermessen. [Protokoll](messungen/2026-12-22_treiberausfaelle.md)
 - [ ] **Elektronik-Box drucken:** Einfaches Gehäuse für Arduino, A4988 und HX711. Entwurf in [cad/gehaeuse](cad/gehaeuse/README.md).
 - [ ] **Versuchsreihe:** Isomatte als erster Probekörper (≥ 300 mm), drei Nahtarten im Vergleich.
 
