@@ -73,3 +73,33 @@ test('Abziehen während der Statusprüfung bricht den Neustart ab', async (t) =>
   assert.match(link.connection, /^OFFLINE /);
   assert.equal(devices.length, 1);
 });
+
+test('Nach langsamem Start verbindet sich BandTest, bei Ausfall bleibt die kurze Frist', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 });
+  const { link, devices } = fixture(t);
+  await link.restart();
+  for (let i = 0; i < 9; i++) t.mock.timers.tick(1000);
+  assert.equal(link.connection, 'CONNECTING');
+  assert.equal(link.write('run 400 0 1'), false);
+  assert.equal(devices[0].sent.at(-1), 'status');
+  devices[0].status();
+  assert.match(link.connection, /^BRIDGE /);
+  for (let i = 0; i < 7; i++) t.mock.timers.tick(1000);
+  assert.match(link.connection, /^OFFLINE USB0 .*6 s/);
+});
+
+test('Beim Neustart stummen Port und fremde Antworten unterscheiden', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 });
+  const { link, devices } = fixture(t);
+  for (const [i, line, expected] of [
+    [0, 'Anderer Sketch', /kein BandTest-Status/],
+    [1, '', /12 s keine Daten/],
+  ]) {
+    await link.restart();
+    devices[i].emit(line);
+    for (let n = 0; n < 13; n++) t.mock.timers.tick(1000);
+    assert.match(link.connection, /^OFFLINE /);
+    assert.match(link.connection, expected);
+    assert.equal(link.write('run 400 0 1'), false);
+  }
+});

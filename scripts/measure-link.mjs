@@ -8,6 +8,7 @@ export function measureLink(open) {
   let checking = null;
   let lastReceived = 0;
   let ready = false;
+  let receivedLine = false;
   let restarting = false;
 
   function report(message) {
@@ -23,6 +24,7 @@ export function measureLink(open) {
   }
 
   function receive(line) {
+    if (line.trim()) receivedLine = true;
     if (line.startsWith('STATUS ') && line.includes(' mmpp=') && line.includes(' cpn=')) {
       lastReceived = Date.now();
       if (!ready) {
@@ -65,6 +67,7 @@ export function measureLink(open) {
           if (device === next) disconnected('USB-Verbindung unterbrochen. Kabel prüfen und „Neustart“ wählen.');
         });
         device = next;
+        receivedLine = false;
         lastReceived = Date.now();
         next.onLine((line) => { if (device === next) receive(line); });
       } catch (e) {
@@ -80,9 +83,16 @@ export function measureLink(open) {
   const watchdog = setInterval(() => {
     if (!device) return;
     const age = Date.now() - lastReceived;
-    if (age > 6000) {
+    // Beim Start können Monitor und Bootloader länger brauchen. Während einer
+    // Messung bleibt die bisherige Frist für einen Verbindungsabbruch bestehen.
+    if (age >= (ready ? 6000 : 12000)) {
       const stale = device;
-      disconnected('Keine Antwort von BandTest. USB und Sketch prüfen, dann „Neustart“ wählen.');
+      const reason = ready
+        ? 'BandTest antwortet seit 6 s nicht mehr.'
+        : receivedLine
+          ? 'Daten empfangen, aber kein BandTest-Status. Board und Sketch prüfen.'
+          : 'Seit 12 s keine Daten. Schlitten sichern und entlasten, USB neu einstecken und „Neustart“ wählen.';
+      disconnected(`${stale.label} · ${reason}`);
       stale.close();
     } else if (age > 2000) device.write('status');
   }, 1000).unref();
