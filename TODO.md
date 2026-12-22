@@ -11,7 +11,7 @@
 
 - [ ] **Firmware mit gedrehtem Kraft-Vorzeichen hochladen:** `BandTest` (Motorsketch, nur mit jemandem am Prüfstand). Danach bei freier Zelle neu tarieren und prüfen: Zug = positive Kraft.
 - [ ] **Rollen neu drucken:** Sie sind beim Zusammenbau bzw. unter Zug gebrochen (Protokoll `messungen/2026-12-17_aufbau-protokoll.md`, Fotos).
-- [ ] **Elektronik-Box drucken:** Einfaches Gehäuse für Arduino, A4988 und HX711.
+- [ ] **Elektronik-Box drucken:** Einfaches Gehäuse für Arduino, A4988 und HX711. Entwurf in [cad/gehaeuse](cad/gehaeuse/README.md).
 - [ ] **Versuchsreihe:** Isomatte als erster Probekörper (≥ 300 mm), drei Nahtarten im Vergleich.
 
 - [ ] **Wägezelle über 23 N prüfen:** Zweites, schwereres bekanntes Prüfgewicht (5–10 kg) zur Absicherung der Linearität im Bereich bis 100 N messen.
