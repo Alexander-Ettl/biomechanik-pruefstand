@@ -8,6 +8,7 @@ Wanne und Klappdeckel für Arduino Mega, Breadboard, USB-C-PD-Modul und HX711. S
 | Datei | Zweck |
 | --- | --- |
 | `wanne.stl`, `deckel.stl` | Druckdateien, liegen schon richtig auf dem Bett |
+| `gehaeuse_A1-mini_PLA-schwarz.3mf` | Fertig geslictes Bambu-Projekt, Platte 1 Deckel, Platte 2 Wanne |
 | `gehaeuse.step` | Baugruppe für CAD |
 | `gehaeuse.py` | Parametrische Quelle, alle Maße stehen oben |
 
@@ -21,7 +22,9 @@ Wanne und Klappdeckel für Arduino Mega, Breadboard, USB-C-PD-Modul und HX711. S
 
 ## Drucken
 
-PETG, 0,4-mm-Düse, 0,2 mm Schichthöhe, ohne Stützen und ohne Brim. Mit Bambu Studio für den A1 mini geslict: Wanne 95 g und 2 h 35 min, Deckel 108 g und 2 h 43 min. Passt damit auch auf den A1.
+**A1 mini, schwarzes PLA:** 3MF in Bambu Studio öffnen und beide Platten nacheinander drucken. Profil eSUN PLA+, 0,2 mm Schichthöhe, 4 Wandlinien, Textured PEI Plate mit 65 °C, ohne Stützen und Brim. Deckel 113 g und 2 h 26 min, Wanne 103 g und 2 h 23 min. Die Bauteile liegen 3 mm vom Bettrand entfernt, deshalb nicht verschieben.
+
+**Alternative:** PETG, 0,4-mm-Düse, 0,2 mm Schichthöhe, ohne Stützen und ohne Brim. Mit Bambu Studio für den A1 mini geslict: Wanne 95 g und 2 h 35 min, Deckel 108 g und 2 h 43 min. Passt damit auch auf den A1.
 
 ## Zusammenbau
 
