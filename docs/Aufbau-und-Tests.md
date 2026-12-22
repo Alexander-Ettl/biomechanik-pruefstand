@@ -119,5 +119,6 @@ Solange der Arduino verbunden ist, blockiert der Server den Neustart bei Fahrt o
 
 - Nenndehnung: 50 mm Schlittenweg ergeben 50 %, 80 mm (Maximum) 80 %. Reißt eine Probe bis dahin nicht, Versuch als „kein Versagen bis 80 %“ werten oder den Weg erweitern.
 - Dehnung aus Schlittenweg ist nur nominell: Das Silikon auf der Rolle dehnt sich mit und kann rutschen. Echte Dehnung an der Fuge über zwei Videomarker messen (Sync-LEDs, `TODO.md`).
+- Für die Nahtversuche wird der **Fadendurchmesser auf ca. 0,1 mm geschätzt** (Stand 22.12.2026). Eine Bestätigung durch Messung oder Herstellerangabe steht noch aus.
 - Auf jeder Hälfte bei 100 mm eine Linie anzeichnen, damit die Fuge bei jedem Versuch gleich sitzt. Alle Varianten (Kleber, Naht, Klammer) mit identischen Maßen prüfen.
 - Ausführlich: `Unterlagen/Wundverschluss-Pruefstand/Wundverschluss-Pruefstand - Dokumentation.md`, Abschnitt 4 (Nextcloud).
