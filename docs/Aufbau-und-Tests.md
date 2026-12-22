@@ -36,18 +36,20 @@ MotorJogTest has no travel limit. `+` or `-` sends 8 pulses, `+N` or `-N` sends 
 
 ## 1. Check wiring with motor power off
 
-| Board connection | Uno |
+| Board connection | Mega 2560 / Uno R3 |
 | --- | --- |
 | HX711 VCC on the pictured single-supply breakout | 5 V, after checking the board markings |
 | HX711 GND | GND |
 | HX711 DT/DOUT | D6 |
 | HX711 SCK/CLK | D7 |
+| BandTest – grüne Start-LED | D8 über 220 Ω zur Anode, Kathode an GND |
+| BandTest – rote Ende-LED | D9 über 220 Ω zur Anode, Kathode an GND |
 | A4988 STEP, DIR, EN | D3, D4, D5 respectively |
 | A4988 logic VDD, GND | 5 V, common GND |
 
 The supplied wiring illustration shows red → E+, black → E−, white → A−, green → A+. Confirm the actual bridge leads and breakout silkscreen before connecting. E+/E− power the bridge, A+/A− read its differential signal, and DT/SCK carry the digitized reading to the Uno. Trace the physical wires by label. The build photo does not show the PCB headers clearly enough to confirm them.
 
-Check the controller label and ATmega328P before selecting **Arduino Uno** in the IDE. For the A4988, keep EN high during reset with an external pull-up to logic VDD, establish the required RESET/SLEEP levels, and set MS1/2/3 low for these full-step checks. Use a separate motor supply on VMOT, common ground, and the carrier's specified local bulk capacitor. With power off, identify each of the motor's two coil pairs by continuity and put each pair on one driver phase. Set the driver's current limit for the actual carrier sense resistor and the motor rating of 0.60 A/phase. Keep motor power off when changing connections. [Motor datasheet and wiring](https://www.omc-stepperonline.com/de/nema-17-bipolar-1-8deg-65ncm-92-05oz-in-0-60a-42x42x60mm-4-draehte-17hs24-0644s), [A4988 carrier wiring and current limit](https://www.pololu.com/product/1182).
+Check the controller label and ATmega328P before selecting **Arduino Uno** in the IDE. For the A4988, keep EN high during reset with an external pull-up to logic VDD, establish the required RESET/SLEEP levels, and set MS1/2/3 low only for the historical full-step checks. For the current BandTest setup, all three are connected to VDD (1/16 microstepping). Use a separate motor supply on VMOT, common ground, and the carrier's specified local bulk capacitor. With power off, identify each of the motor's two coil pairs by continuity and put each pair on one driver phase. Set the driver's current limit for the actual carrier sense resistor and the motor rating of 0.60 A/phase. Keep motor power off when changing connections. [Motor datasheet and wiring](https://www.omc-stepperonline.com/de/nema-17-bipolar-1-8deg-65ncm-92-05oz-in-0-60a-42x42x60mm-4-draehte-17hs24-0644s), [A4988 carrier wiring and current limit](https://www.pololu.com/product/1182).
 
 ## 2. Calibrate force with the motor supply off
 
@@ -84,11 +86,15 @@ Sicherheit im Sketch: Versuche (`run`) nur nach Tara und innerhalb des Fensters 
 
 Ohne Arduino: `node scripts/arduino.mjs measure --sim` startet einen Simulator mit erfundenem Gummiband. Damit lässt sich die Seite ausprobieren. Die Daten landen in `messungen/simulation/` und werden nicht committet.
 
-### Video-Synchronisation (Sync-LED und MP4)
+### Video-Synchronisation mit zwei LEDs und MP4
 
-- **Verdrahtung:** D8 → Vorwiderstand 220–330 Ω → LED-Anode, Kathode → GND. LED gut sichtbar ins Kamerabild neben die Probe.
-- **Ablauf:** Die LED blitzt 200 ms bei Versuchsstart und beim Ende (fertig, Riss, Kraftgrenze oder STOPP). In der CSV liegt `t_s = 0` genau auf dem Start-Blitz, der Ende-Blitz steht als `# sync_led_stop_t_s=…` am Dateiende. „LED testen“ blitzt einmal zum Ausrichten der Kamera.
-- **MP4:** In „Messungen“ erzeugt der Knopf **MP4** ein Video des Versuchs (1920 × 1080, 30 fps, Echtzeit) mit Kraft-Weg-Kurve, Kraft und Weg über die Zeit und einer LED-Anzeige. Das Video beginnt 1,0 s vor dem Start-Blitz. Im Schnittprogramm den LED-Blitz im Kameravideo auf den Blitz im Diagrammvideo legen; der Ende-Blitz dient als Kontrolle. Liegen die Ende-Blitze mehr als ein Bild auseinander (Takt des Arduino, Handykameras mit variabler Bildrate), das Diagrammvideo so strecken, dass beide Blitzpaare übereinanderliegen. Der Motor läuft etwa 10–15 ms nach dem Start-Blitz an (weniger als ein halbes Bild bei 30 fps). Geht in Chrome oder Edge, auch für geladene CSVs (ohne LED-Signal bleibt die Anzeige aus).
+[Schaltplan als PDF](../output/pdf/Pruefstand-Verdrahtung-2026-12-22.pdf) · [KiCad-Quelldatei](wiring/Pruefstand.kicad_sch)
+
+- **Verdrahtung** bei abgezogenem USB-Kabel und abgeschalteter Motorversorgung. D8 über R1 (220 Ω) an das lange Bein der grünen LED, D9 über R2 (220 Ω) an das lange Bein der roten LED. Beide kurzen Beine (Kathoden, flache Gehäuseseite) an Arduino-GND. Jede LED braucht ihren eigenen Vorwiderstand.
+- **Widerstände** aus dem [Arduino Starter Kit](https://store.arduino.cc/products/arduino-starter-kit-multi-language) mit den vier Ringen Rot, Rot, Braun, Gold (220 Ω ±5 %). Bei 5 V und beispielhaft 2 V LED-Flussspannung fließen (5 V − 2 V) / 220 Ω ≈ 13,6 mA je Ausgang. Die tatsächliche Flussspannung hängt vom LED-Typ ab. [Mega 2560 – Pinbelegung und Stromgrenzen](https://docs.arduino.cc/resources/pinouts/A000067-full-pinout.pdf).
+- **Kameratest** mit der aktuellen `BandTest`-Firmware bei ausgeschalteter Motorversorgung. Beide LEDs neben der Probe platzieren. Unter „Vorbereiten“ auf „Beide LEDs testen“ klicken (seriell `led`). Beide müssen gleichzeitig für 200 ms aufleuchten.
+- **Versuch** mit einem grünen Blitz beim Start und einem roten Blitz nach dem letzten Zyklus oder bei Abbruch (z. B. Riss, Kraftgrenze, STOPP). Beide Impulse dauern jeweils 200 ms. In der CSV liegt `t_s = 0` auf dem grünen Blitz. Der rote Blitz steht unter `# sync_led_stop_t_s=…`.
+- **MP4:** In „Messungen“ erzeugt der Knopf **MP4** ein Video des Versuchs (1920 × 1080, 30 fps, Echtzeit) mit Kraft-Weg-Kurve, Kraft und Weg über die Zeit und getrennten Anzeigen für START (grün) und ENDE (rot). Das Video beginnt 1,0 s vor dem Start-Blitz. Im Schnittprogramm die grünen Startblitze beider Videos übereinanderlegen. Die roten Endblitze dienen als Kontrolle. Liegen die Ende-Blitze mehr als ein Bild auseinander (Takt des Arduino, Handykameras mit variabler Bildrate), das Diagrammvideo so strecken, dass beide Blitzpaare übereinanderliegen. Der Motor läuft etwa 10–15 ms nach dem Start-Blitz an (weniger als ein halbes Bild bei 30 fps). Geht in Chrome oder Edge, auch für geladene CSVs (ohne LED-Signal bleibt die Anzeige aus).
 
 ## 6. Probekörper (Festlegung 2026-12-17)
 
@@ -101,6 +107,6 @@ Ohne Arduino: `node scripts/arduino.mjs measure --sim` startet einen Simulator m
 | Gesamt (2 Hälften) | 300 mm | 2 × 150 mm |
 
 - Nenndehnung: 50 mm Schlittenweg ergeben 50 %, 80 mm (Maximum) 80 %. Reißt eine Probe bis dahin nicht, Versuch als „kein Versagen bis 80 %“ werten oder den Weg erweitern.
-- Dehnung aus Schlittenweg ist nur nominell: Das Silikon auf der Rolle dehnt sich mit und kann rutschen. Echte Dehnung an der Fuge über zwei Videomarker messen (Sync-LED, `TODO.md`).
+- Dehnung aus Schlittenweg ist nur nominell: Das Silikon auf der Rolle dehnt sich mit und kann rutschen. Echte Dehnung an der Fuge über zwei Videomarker messen (Sync-LEDs, `TODO.md`).
 - Auf jeder Hälfte bei 100 mm eine Linie anzeichnen, damit die Fuge bei jedem Versuch gleich sitzt. Alle Varianten (Kleber, Naht, Klammer) mit identischen Maßen prüfen.
 - Ausführlich: `Unterlagen/Wundverschluss-Pruefstand/Wundverschluss-Pruefstand - Dokumentation.md`, Abschnitt 4 (Nextcloud).

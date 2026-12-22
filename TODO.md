@@ -1,12 +1,11 @@
 # To-Do – Prüfstand (Arduino)
 
-## Video-Synchronisations-LED
+## Video-Synchronisation mit zwei LEDs
 
-Software fertig (2026-12-17): Firmware `BandTest` (LED an D8, Blitz bei Start und Ende, `SYNC`-Zeilen), CSV mit `t_s = 0` auf dem Start-Blitz, MP4-Export auf der Seite. Beschreibung: `docs/Aufbau-und-Tests.md`, Abschnitt „Video-Synchronisation“.
-
-- [ ] **Hardware verkabeln:** D8 → 220–330 Ω → LED-Anode, Kathode → GND, LED ins Kamerabild.
-- [ ] **Firmware hochladen** (zusammen mit dem gedrehten Kraft-Vorzeichen, nur mit jemandem am Prüfstand), dann „LED testen“.
-- [ ] **KiCad-Schaltplan:** Sync-LED nachtragen.
+- [x] **Firmware, Messprogramm und MP4** mit Grün für Start und Rot für Ende (2026-12-22). Siehe [Aufbau und Tests](docs/Aufbau-und-Tests.md#video-synchronisation-mit-zwei-leds-und-mp4).
+- [x] **KiCad-Schaltplan** mit beiden LEDs, je 220 Ω und MS1–MS3 am A4988 an VDD (1/16-Mikroschritt).
+- [ ] **Hardware verkabeln** und beide LEDs ins Kamerabild setzen. D8 über 220 Ω an Grün, D9 über 220 Ω an Rot, beide Kathoden an GND.
+- [ ] **Nach dem Firmware-Upload** Messprogramm neu starten und „Beide LEDs testen“ drücken. Start und Ende im Kameravideo mit dem MP4 abgleichen.
 
 ## Weitere offene Punkte für den finalen Prüfstand
 
@@ -16,6 +15,5 @@ Software fertig (2026-12-17): Firmware `BandTest` (LED an D8, Blitz bei Start un
 - [ ] **Versuchsreihe:** Isomatte als erster Probekörper (≥ 300 mm), drei Nahtarten im Vergleich.
 
 - [ ] **Wägezelle über 23 N prüfen:** Zweites, schwereres bekanntes Prüfgewicht (5–10 kg) zur Absicherung der Linearität im Bereich bis 100 N messen.
-- [ ] **KiCad-Schaltplan aktualisieren:** `MS1–MS3` am A4988 von GND auf VDD (1/16-Mikroschritt) und künftige Sync-LED nachtragen.
 - [ ] **Schutz bei hohen Kräften (50–100 N):** Mechanische Abdeckung gegen zurückschnellende Bänder/Nähte sowie bei Bedarf Endschalter nachrüsten.
 - [x] **Einmalige Frei-Tara ausführen** (2026-12-17; nach dem Firmware-Update neu tarieren): Ohne eingehängtes Band einmal auf **„Tara (Zelle frei)“** klicken, damit `calibration/hx711-tara.json` angelegt wird.

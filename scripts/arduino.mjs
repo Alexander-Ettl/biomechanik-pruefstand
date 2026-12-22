@@ -596,7 +596,7 @@ function measure(args, portArg) {
     if (line.startsWith('SYNC,')) {
       const [, ms, tag] = line.split(',');
       if (tag === 'start') syncStartMs = Number(ms);
-      if (tag === 'stop' && rec) write(`# sync_led_stop_t_s=${((Number(ms) - rec.t0) / 1000).toFixed(3)} (LED an, 200 ms)`);
+      if (tag === 'stop' && rec) write(`# sync_led_stop_t_s=${((Number(ms) - rec.t0) / 1000).toFixed(3)} (Endblitz rot an D9, 200 ms)`);
     }
     if (line.startsWith('RUN ')) {
       const p = Object.fromEntries(line.slice(4).split(' ').map((kv) => kv.split('=')));
@@ -613,7 +613,7 @@ function measure(args, portArg) {
         `# mm_pro_puls=${mmpp} counts_pro_N=${status.cpn ?? ''} weg=befohlener Weg aus Pulsen, kraft=tariert`,
         lag ? `# verzoegerung_s=${lag.tau_s} (HX711, gemessen ${lag.at}); weg_korr_mm = Weg zum Zeitpunkt t - verzoegerung` : '# verzoegerung: nicht gemessen, weg_korr_mm leer',
         '# phase: L Spannen, H Halten, U Entspannen',
-        syncStartMs !== null ? '# sync_led_start_t_s=0.000 (LED an D8 geht bei t_s = 0 für 200 ms an; Ende-Blitz: sync_led_stop_t_s am Dateiende)' : '# sync_led: kein Signal (Firmware ohne LED)',
+        syncStartMs !== null ? '# sync_led_start_t_s=0.000 (Startblitz grün an D8, 200 ms)' : '# sync_led: kein Signal (Firmware ohne LED)',
         't_s,weg_mm,weg_korr_mm,kraft_N,phase,zyklus,v_mm_s,pulse,raw',
       ]) write(row);
       // Letzter Wert vor dem Start = Ausgangspunkt bei Weg 0.

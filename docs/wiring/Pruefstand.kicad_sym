@@ -8,6 +8,8 @@
       (rectangle (start -17.78 20.32) (end 17.78 -24.13) (stroke (width 0.4) (type default) (color 44 66 86 1)) (fill (type color) (color 217 233 248 1)))
       (polyline (pts (xy -5.08 12.7) (xy 5.08 12.7) (xy 5.08 7.62) (xy -5.08 7.62) (xy -5.08 12.7)) (stroke (width 0.4) (type default) (color 44 66 86 1)) (fill (type none))))
     (symbol "Mega2560_1_1"
+      (pin output line (at -7.62 -29.21 90) (length 5.08) (name "D8" (effects (font (size 1.82 1.82) )  )) (number "D8" (effects (font (size 1.0 1.0) )  )))
+      (pin output line (at 7.62 -29.21 90) (length 5.08) (name "D9" (effects (font (size 1.82 1.82) )  )) (number "D9" (effects (font (size 1.0 1.0) )  )))
       (pin input line (at -22.86 10.16 0) (length 5.08) (name "D6" (effects (font (size 1.82 1.82) )  )) (number "D6" (effects (font (size 1.0 1.0) )  )))
       (pin output line (at -22.86 2.54 0) (length 5.08) (name "D7" (effects (font (size 1.82 1.82) )  )) (number "D7" (effects (font (size 1.0 1.0) )  )))
       (pin power_out line (at -22.86 -5.08 0) (length 5.08) (name "5V" (effects (font (size 1.82 1.82) )  )) (number "5V1" (effects (font (size 1.0 1.0) )  )))
@@ -138,5 +140,48 @@
       (polyline (pts (xy 0 0) (xy 0 2.54) (xy -2.286 3.81) (xy 0 5.08) (xy 2.286 3.81) (xy 0 2.54)) (stroke (width 0.4) (type default) (color 44 66 86 1)) (fill (type none))))
     (symbol "Versorgungsmarke_1_1"
       (pin power_out line (at 0 0 90) (length 0) (name "1" (effects (font (size 1.82 1.82) )  )) (number "1" (effects (font (size 1.0 1.0) )  ))))
+  )
+  (symbol "Widerstand"
+    (pin_numbers (hide yes)) (pin_names (hide yes))
+    (exclude_from_sim no) (in_bom yes) (on_board yes)
+    (property "Reference" "R" (at 0 0 0) (effects (font (size 1.27 1.27))))
+    (property "Value" "Widerstand" (at 0 0 0) (effects (font (size 1.27 1.27))))
+    (symbol "Widerstand_0_1"
+      (rectangle (start -1.905 3.81) (end 1.905 -3.81) (stroke (width 0.4) (type default) (color 44 66 86 1)) (fill (type none))))
+    (symbol "Widerstand_1_1"
+      (pin passive line (at 0 7.62 270) (length 3.81) (name "1" (effects (font (size 1.82 1.82) )  )) (number "1" (effects (font (size 1.0 1.0) )  )))
+      (pin passive line (at 0 -7.62 90) (length 3.81) (name "2" (effects (font (size 1.82 1.82) )  )) (number "2" (effects (font (size 1.0 1.0) )  ))))
+  )
+  (symbol "LED_Gruen"
+    (pin_numbers (hide yes)) (pin_names (hide yes))
+    (exclude_from_sim no) (in_bom yes) (on_board yes)
+    (property "Reference" "D" (at 0 0 0) (effects (font (size 1.27 1.27))))
+    (property "Value" "LED_Gruen" (at 0 0 0) (effects (font (size 1.27 1.27))))
+    (symbol "LED_Gruen_0_1"
+      (polyline (pts (xy -2.54 1.905) (xy 2.54 1.905) (xy 0 -1.905) (xy -2.54 1.905)) (stroke (width 0.4) (type default) (color 20 134 76 1)) (fill (type outline)))
+      (polyline (pts (xy -2.54 -1.905) (xy 2.54 -1.905)) (stroke (width 0.4) (type default) (color 44 66 86 1)) (fill (type none)))
+      (polyline (pts (xy 3.4 0.6) (xy 6 3.2)) (stroke (width 0.4) (type default) (color 20 134 76 1)) (fill (type none)))
+      (polyline (pts (xy 4.7 3.2) (xy 6 3.2) (xy 6 1.9)) (stroke (width 0.4) (type default) (color 20 134 76 1)) (fill (type none)))
+      (polyline (pts (xy 3.4 -1.7) (xy 6 0.9000000000000001)) (stroke (width 0.4) (type default) (color 20 134 76 1)) (fill (type none)))
+      (polyline (pts (xy 4.7 0.9000000000000001) (xy 6 0.9000000000000001) (xy 6 -0.3999999999999999)) (stroke (width 0.4) (type default) (color 20 134 76 1)) (fill (type none))))
+    (symbol "LED_Gruen_1_1"
+      (pin passive line (at 0 5.08 270) (length 3.175) (name "A" (effects (font (size 1.82 1.82) )  )) (number "2" (effects (font (size 1.0 1.0) )  )))
+      (pin passive line (at 0 -5.08 90) (length 3.175) (name "K" (effects (font (size 1.82 1.82) )  )) (number "1" (effects (font (size 1.0 1.0) )  ))))
+  )
+  (symbol "LED_Rot"
+    (pin_numbers (hide yes)) (pin_names (hide yes))
+    (exclude_from_sim no) (in_bom yes) (on_board yes)
+    (property "Reference" "D" (at 0 0 0) (effects (font (size 1.27 1.27))))
+    (property "Value" "LED_Rot" (at 0 0 0) (effects (font (size 1.27 1.27))))
+    (symbol "LED_Rot_0_1"
+      (polyline (pts (xy -2.54 1.905) (xy 2.54 1.905) (xy 0 -1.905) (xy -2.54 1.905)) (stroke (width 0.4) (type default) (color 195 40 54 1)) (fill (type outline)))
+      (polyline (pts (xy -2.54 -1.905) (xy 2.54 -1.905)) (stroke (width 0.4) (type default) (color 44 66 86 1)) (fill (type none)))
+      (polyline (pts (xy 3.4 0.6) (xy 6 3.2)) (stroke (width 0.4) (type default) (color 195 40 54 1)) (fill (type none)))
+      (polyline (pts (xy 4.7 3.2) (xy 6 3.2) (xy 6 1.9)) (stroke (width 0.4) (type default) (color 195 40 54 1)) (fill (type none)))
+      (polyline (pts (xy 3.4 -1.7) (xy 6 0.9000000000000001)) (stroke (width 0.4) (type default) (color 195 40 54 1)) (fill (type none)))
+      (polyline (pts (xy 4.7 0.9000000000000001) (xy 6 0.9000000000000001) (xy 6 -0.3999999999999999)) (stroke (width 0.4) (type default) (color 195 40 54 1)) (fill (type none))))
+    (symbol "LED_Rot_1_1"
+      (pin passive line (at 0 5.08 270) (length 3.175) (name "A" (effects (font (size 1.82 1.82) )  )) (number "2" (effects (font (size 1.0 1.0) )  )))
+      (pin passive line (at 0 -5.08 90) (length 3.175) (name "K" (effects (font (size 1.82 1.82) )  )) (number "1" (effects (font (size 1.0 1.0) )  ))))
   )
 )

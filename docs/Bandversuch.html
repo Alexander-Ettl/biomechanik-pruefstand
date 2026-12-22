@@ -234,7 +234,7 @@
         <button class="btn hw" id="bTare" title="Nur bei freier Zelle (ohne Band)! Speichert den Leerlauf-Nullpunkt dauerhaft für alle Neustarts.">Tara (Zelle frei)</button>
       </div>
       <div class="est" id="tareInfo" style="margin:6px 0 0">Tara: noch nicht gespeichert</div>
-      <button class="btn hw wide" id="bLed" style="margin-top:8px" title="Sync-LED (D8) blitzt 200 ms. Zum Ausrichten der Kamera. Im Versuch blitzt sie automatisch bei Start (t = 0) und Ende.">LED testen</button>
+      <button class="btn hw wide" id="bLed" style="margin-top:8px" title="Beide LEDs blitzen zusammen für 200 ms. Im Versuch blitzt Grün (D8) beim Start und Rot (D9) am Ende.">Beide LEDs testen</button>
     </section>
 
     <section class="card">
@@ -715,7 +715,7 @@ $('runs').addEventListener('click', (e) => {
 function toCsv(r) {
   const n = (v, d) => (Number.isFinite(v) ? v.toFixed(d) : '');
   const tau = Number.isFinite(r.tau) ? r.tau : st.lag?.tau;
-  const sync = r.hasSync ? [`# sync_led_start_t_s=0.000 (LED an D8 geht bei t_s = 0 für 200 ms an)`, ...(Number.isFinite(r.syncStop) ? [`# sync_led_stop_t_s=${r.syncStop.toFixed(3)} (LED an, 200 ms)`] : [])] : [];
+  const sync = r.hasSync ? [`# sync_led_start_t_s=0.000 (Startblitz, 200 ms)`, ...(Number.isFinite(r.syncStop) ? [`# sync_led_stop_t_s=${r.syncStop.toFixed(3)} (Endblitz, 200 ms)`] : [])] : [];
   return [`# ${r.name}`, `# ${r.params}`, Number.isFinite(tau) ? `# verzoegerung_s=${tau}` : '# verzoegerung: nicht gemessen', ...sync, 't_s,weg_mm,weg_korr_mm,kraft_N,phase,zyklus,v_mm_s',
     ...r.points.map((p) => [p.t.toFixed(3), p.s.toFixed(3), n(p.sc, 3), n(p.F, 4), p.ph, p.cyc, n(p.v, 3)].join(','))].join('\n') + '\n';
 }
@@ -791,7 +791,7 @@ $('bCsv').addEventListener('click', () => { if (selected) download(csvName(selec
 
 // ---------- Video (MP4) ----------
 // Rendert einen Versuch in Echtzeit (1 s Video = 1 s Versuch) als H.264-MP4, direkt im Browser (WebCodecs, ohne Zusatzpakete).
-// Videozeit = t_s + MP4_PRE. Die LED-Anzeige im Video blitzt wie die echte Sync-LED bei t_s = 0 und beim Ende,
+// Videozeit = t_s + MP4_PRE. Die LEDs im Video blitzen wie am Prüfstand bei t_s = 0 und beim Ende,
 // so lassen sich Kamera- und Diagrammvideo im Schnittprogramm Bild für Bild übereinanderlegen.
 const MP4_W = 1920, MP4_H = 1080, MP4_FPS = 30, MP4_PRE = 1, MP4_POST = 2, LED_S = 0.2;
 const PHASE_NAME = { L: 'Spannen', H: 'Halten', U: 'Entspannen', I: 'Stand', J: 'Fahrt' };
@@ -848,7 +848,10 @@ function mp4Painter(r, th) {
   const valid = pts.filter((p) => Number.isFinite(p.F));
   const tEnd = Math.max(pts.at(-1)?.t ?? 0, Number.isFinite(r.syncStop) ? r.syncStop + LED_S : 0);
   const t0 = -MP4_PRE, t1 = tEnd + MP4_POST;
-  const flashes = r.hasSync ? [0, ...(Number.isFinite(r.syncStop) ? [r.syncStop] : [])] : [];
+  const flashes = r.hasSync ? [
+    { time: 0, label: 'START', color: '#16c76b' },
+    { time: r.syncStop, label: 'ENDE', color: '#ff424c' },
+  ].filter((f) => Number.isFinite(f.time)) : [];
   const fsO = { id: 'v1', x: 0, y: HH, w: 1140, h: H - HH, fs, xd: domain([...valid.map(S), r.targetMm ?? 0], 5), yd: domain(valid.map((p) => p.F), 1), xLabel: 'Weg s in mm', yLabel: 'Kraft F in N', series: [] };
   const half = (H - HH) / 2;
   const fO = { id: 'v2', x: 1140, y: HH, w: W - 1140, h: half, fs, xd: [t0, t1], yd: fsO.yd, noXLabel: true, xLabel: '', yLabel: 'F in N', series: [] };
@@ -905,7 +908,7 @@ function mp4Painter(r, th) {
       // Kraft über Weg
       strokeSegs(ctx, ffs, segments(shown, S, (p) => p.F));
       // Zeitdiagramme: LED-Blitze als Linien, dann Kurven, dann Zeit-Cursor
-      for (const fr of [ff, fsd]) for (const ft of flashes) vline(ctx, fr, fr.sx(ft), '#f2b705', [fs * 0.3, fs * 0.3], 2);
+      for (const fr of [ff, fsd]) for (const flash of flashes) vline(ctx, fr, fr.sx(flash.time), flash.color, [fs * 0.3, fs * 0.3], 2);
       strokeSegs(ctx, ff, segments(shown, (p) => p.t, (p) => p.F));
       strokeSegs(ctx, fsd, segments(shown, (p) => p.t, (p) => p.s));
       for (const fr of [ff, fsd]) vline(ctx, fr, fr.sx(t), th.mute, [], 1.5);
@@ -937,7 +940,7 @@ function mp4Painter(r, th) {
       const nameW = ctx.measureText(r.name).width;
       ctx.fillStyle = th.mute; ctx.font = font(400, fs * 0.82);
       let info = r.params || '';
-      while (info && ctx.measureText(info).width > W - nameW - fs * 9) info = info.slice(0, -2);
+      while (info && ctx.measureText(info).width > W - nameW - fs * 14) info = info.slice(0, -2);
       ctx.fillText(info + (info !== (r.params || '') ? ' …' : ''), nameW + fs * 2, fs * 1.7);
       const ph = head ? `${PHASE_NAME[head.ph] ?? head.ph}${head.cyc > 0 ? ` · Z${head.cyc}` : ''}` : (t < 0 ? 'Start folgt' : '–');
       const fm = k >= 0 ? fmax[k] : NaN;
@@ -947,15 +950,28 @@ function mp4Painter(r, th) {
         ctx.fillStyle = th.mute; ctx.font = font(500, fs * 0.8); ctx.fillText(lab.toUpperCase(), x, fs * 3.6);
         ctx.fillStyle = th.ink; ctx.font = font(700, fs * 1.75); ctx.fillText(v, x, fs * 5.9);
       });
-      // LED-Anzeige: leuchtet genau wie die Sync-LED am Prüfstand
-      const on = flashes.some((ft) => t >= ft && t < ft + LED_S);
-      const lx = W - fs * 3.2, ly = fs * 4.4;
-      ctx.beginPath(); ctx.arc(lx, ly, fs * 1.5, 0, Math.PI * 2);
-      if (on) { ctx.shadowColor = '#ffd23f'; ctx.shadowBlur = fs * 2; ctx.fillStyle = '#ffd23f'; } else { ctx.fillStyle = th.grid; }
-      ctx.fill(); ctx.shadowBlur = 0;
-      ctx.lineWidth = 2; ctx.strokeStyle = th.axis; ctx.stroke();
-      ctx.fillStyle = th.mute; ctx.font = font(500, fs * 0.75); ctx.textAlign = 'center';
-      ctx.fillText(flashes.length ? 'SYNC-LED' : 'KEINE LED', lx, ly + fs * 2.6);
+      // Zwei getrennte Anzeigen, auch wenn ein sehr früher Stopp beide Blitze überlappt.
+      ctx.textAlign = 'center';
+      ctx.font = font(600, fs * 0.8);
+      const ly = fs * 4.4;
+      if (!flashes.length) {
+        ctx.fillStyle = th.mute;
+        ctx.fillText('KEINE LED', W - fs * 3.2, ly);
+      }
+      flashes.forEach(({ time, label, color }, i) => {
+        const lx = W - fs * (3.2 + 5 * (flashes.length - 1 - i));
+        // Auf ganze Videobilder runden, damit 200 ms immer sechs Bilder ergeben.
+        const frame = Math.round(t * MP4_FPS);
+        const first = Math.ceil(Math.round(time * 1000) * MP4_FPS / 1000);
+        const on = frame >= first && frame < first + LED_S * MP4_FPS;
+        ctx.beginPath(); ctx.arc(lx, ly, fs * 1.5, 0, Math.PI * 2);
+        ctx.fillStyle = on ? color : th.grid;
+        if (on) { ctx.shadowColor = color; ctx.shadowBlur = fs; }
+        ctx.fill(); ctx.shadowBlur = 0;
+        ctx.lineWidth = 2; ctx.strokeStyle = th.axis; ctx.stroke();
+        ctx.fillStyle = th.ink;
+        ctx.fillText(label, lx, ly + fs * 2.6);
+      });
       ctx.restore();
     },
   };
@@ -1071,7 +1087,7 @@ function onLine(line) {
     const [, ms, tag] = line.split(',');
     if (tag === 'start') st.syncStartMs = +ms;
     else if (tag === 'stop' && current?.ms0 !== undefined) current.syncStop = (+ms - current.ms0) / 1000;
-    else if (tag === 'test') say('LED geblitzt (200 ms).', 'ok');
+    else if (tag === 'test') say('LED-Test ausgelöst (200 ms). Grün und Rot im Kamerabild prüfen.', 'ok');
     return;
   }
   if (line.startsWith('PREFS ')) {
@@ -1149,7 +1165,7 @@ function onLine(line) {
     };
     // Letzter Wert vor dem Start ist der Ausgangspunkt bei s = 0.
     const last = live.at(-1);
-    // Mit Sync-LED liegt t = 0 genau auf dem Start-Blitz (SYNC,start kommt direkt vor RUN).
+    // Mit Sync-LEDs liegt t = 0 genau auf dem Start-Blitz (SYNC,start kommt direkt vor RUN).
     if (Number.isFinite(st.syncStartMs)) { current.ms0 = st.syncStartMs; current.hasSync = true; }
     st.syncStartMs = NaN;
     if (last) { current.ms0 ??= last.ms; current.points.push({ ...last, t: 0, ph: 'L', cyc: 1 }); }
