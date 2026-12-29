@@ -1,0 +1,10 @@
+# Bandversuch 2026-12-22T17:30:22.129Z quelle=/dev/ttyACM0
+# ziel_mm=69.00 v_mm_s=3.00 halten_s=5 zyklen=3 kraftgrenze_N=100.00 langsam_mm_s=0.60 langsam_ab_N=1.00
+# mm_pro_puls=0.0025 counts_pro_N=10863.1 weg=befohlener Weg aus Pulsen, kraft=tariert
+# verzoegerung_s=0.1888 (HX711, gemessen 2026-12-15); weg_korr_mm = Weg zum Zeitpunkt t - verzoegerung
+# phase: L Spannen, H Halten, U Entspannen
+# sync_led_start_t_s=0.000 (Startblitz grün an D8, 200 ms)
+t_s,weg_mm,weg_korr_mm,kraft_N,phase,zyklus,v_mm_s,pulse,raw
+0.000,0.000,0.000,0.4820,L,1,0.000,0,-62696
+# sync_led_stop_t_s=0.008 (Endblitz rot an D9, 200 ms)
+# Ende: STOP Ablauf abgebrochen pos=0
